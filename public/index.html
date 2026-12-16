@@ -1,47 +1,77 @@
 <!doctype html>
 <html lang="tr">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Tavla · Online ve tek kişilik oyna</title>
-<meta name="description" content="Beş seviyeli botla tavla oyna, çevrimiçi bir rakiple eşleş veya özel masanda arkadaşını ağırl.">
-<meta name="theme-color" content="#101316">
-<link rel="icon" href="/logo.svg">
-<link rel="stylesheet" href="/style.css">
-<link rel="stylesheet" href="/board.css">
-</head>
-<body>
-<header><div class="wrap">
-  <div class="brand"><img src="/logo.svg" alt="">Tavla</div>
-  <nav aria-label="Oyun modu"><button id="solo" class="active"><i data-i="bot"></i>Tek kişilik</button><button id="online"><i data-i="globe"></i>Online</button></nav>
-  <div class="utilities">
-    <button id="sound" title="Ses"><i data-i="volume-2"></i></button>
-    <button id="help" title="Nasıl oynanır?"><i data-i="circle-help"></i></button>
-    <button id="settings" title="Ayarlar"><i data-i="settings"></i></button>
-  </div>
-</div></header>
-<main class="wrap">
-  <section id="board" aria-label="Tavla tahtası">
-    <div class="field left"></div><div class="field right"></div>
-    <div class="bar"></div><div class="hinge"></div><div class="hinge lower"></div>
-    <div id="spots"></div><div id="men"></div>
-    <button id="dice" aria-label="Zar at"></button>
-  </section>
-  <aside>
-    <section class="card match">
-      <div class="players">
-        <div id="me" class="player"><div class="avatar"><div class="piece"></div></div><strong>Sen</strong></div>
-        <div class="score"><span>SKOR</span><div><b id="us">0</b><em>:</em><b id="them">0</b></div></div>
-        <div id="opponent" class="player"><div class="avatar bot"><div class="piece dark"></div></div><strong>Atlas</strong></div>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Tavla · Online ve tek kişilik oyna</title>
+    <meta
+      name="description"
+      content="Beş seviyeli botla tavla oyna, çevrimiçi bir rakiple eşleş veya özel masanda arkadaşını ağırl."
+    />
+    <meta name="theme-color" content="#101316" />
+    <link rel="icon" href="/logo.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/board.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <div class="brand"><img src="/logo.svg" alt="" />Tavla</div>
+        <nav aria-label="Oyun modu">
+          <button id="solo" class="active"><i data-i="bot"></i>Tek kişilik</button
+          ><button id="online"><i data-i="globe"></i>Online</button>
+        </nav>
+        <div class="utilities">
+          <button id="sound" title="Ses"><i data-i="volume-2"></i></button>
+          <button id="help" title="Nasıl oynanır?"><i data-i="circle-help"></i></button>
+          <button id="settings" title="Ayarlar"><i data-i="settings"></i></button>
+        </div>
       </div>
-      <div id="levels"><div class="levelTitle">Bot seviyesi<span id="difficulty">Orta</span></div><div class="levelOptions"></div></div>
-    </section>
-    <section class="card controls" aria-live="polite"></section>
-    <div class="footer"><button id="new"><i data-i="rotate-ccw"></i>Yeni oyun</button><button id="history"><i data-i="history"></i>Hamleler</button></div>
-  </aside>
-</main>
-<dialog><button class="close" aria-label="Kapat"><i data-i="x"></i></button><div id="content"></div></dialog>
-<div id="notice" role="status" hidden></div>
-<script type="module" src="/app.js"></script>
-</body>
+    </header>
+    <main class="wrap">
+      <section id="board" aria-label="Tavla tahtası">
+        <div class="field left"></div>
+        <div class="field right"></div>
+        <div class="bar"></div>
+        <div class="hinge"></div>
+        <div class="hinge lower"></div>
+        <div id="spots"></div>
+        <div id="men"></div>
+        <button id="dice" disabled aria-label="Zar at"></button>
+      </section>
+      <aside>
+        <section class="card match">
+          <div class="players">
+            <div id="me" class="player">
+              <div class="avatar"><div class="piece"></div></div>
+              <strong>Sen</strong>
+            </div>
+            <div class="score">
+              <span>SKOR</span>
+              <div><b id="us">0</b><em>:</em><b id="them">0</b></div>
+            </div>
+            <div id="opponent" class="player">
+              <div class="avatar bot"><div class="piece dark"></div></div>
+              <strong>Atlas</strong>
+            </div>
+          </div>
+          <div id="levels" hidden>
+            <div class="levelTitle">Bot seviyesi<span id="difficulty">Orta</span></div>
+            <div class="levelOptions"></div>
+          </div>
+        </section>
+        <section class="card controls" aria-live="polite"><h2>Bağlanıyor…</h2></section>
+        <div class="footer" hidden>
+          <button id="new"><i data-i="rotate-ccw"></i>Yeni oyun</button
+          ><button id="history"><i data-i="history"></i>Hamleler</button>
+        </div>
+      </aside>
+    </main>
+    <dialog>
+      <button class="close" aria-label="Kapat"><i data-i="x"></i></button>
+      <div id="content"></div>
+    </dialog>
+    <div id="notice" role="status" hidden></div>
+    <script type="module" src="/app.js"></script>
+  </body>
 </html>
