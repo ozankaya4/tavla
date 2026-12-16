@@ -420,3 +420,24 @@
   line-height: 2.4cqw;
   color: white;
 }
+.spot.target[data-distance]:not([data-distance='']):after {
+  content: '+' attr(data-distance);
+  width: 4.35cqw;
+  aspect-ratio: auto;
+  border-radius: 2cqw;
+  line-height: 2.75cqw;
+  background: #ffdc96;
+  color: #352612;
+  font-size: 1.65cqw;
+  font-weight: 800;
+  box-shadow:
+    0 0 0 0.28cqw #543912,
+    0 0.3cqw 0.8cqw #0007;
+}
+@media (max-width: 620px) {
+  .spot.target[data-distance]:not([data-distance='']):after {
+    width: 6cqw;
+    font-size: 2.4cqw;
+    line-height: 3.8cqw;
+  }
+}

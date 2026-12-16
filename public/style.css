@@ -895,3 +895,57 @@ input[type='text'] {
     margin-top: 0;
   }
 }
+#ruleset {
+  text-align: center;
+  font-size: 13px;
+  color: var(--gold);
+  margin-top: 15px;
+  font-weight: 750;
+}
+#ruleset:not([hidden]) + #levels {
+  margin-top: 15px;
+}
+.route {
+  padding: 13px 15px;
+  justify-content: space-between;
+  height: auto;
+}
+.route span {
+  color: var(--gold);
+  font-size: 13px;
+}
+.modernSetting small {
+  display: block;
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--muted);
+  max-width: 250px;
+}
+.modernSetting input {
+  flex: none;
+}
+.pair button[data-action='double'] {
+  color: var(--gold);
+  border-color: #e5ad5c66;
+  background: #e7af6010;
+}
+@media (max-width: 960px) {
+  .match:has(#ruleset:not([hidden])) {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  #ruleset {
+    order: 3;
+    width: 100%;
+    margin-top: 6px;
+    font-size: 12px;
+  }
+  #ruleset:not([hidden]) + #levels {
+    margin-top: 3px;
+  }
+}
+@media (max-width: 620px) {
+  #ruleset {
+    margin: 8px 0;
+  }
+}

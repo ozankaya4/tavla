@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { relative, sign, turns, count } from './rules.js'
+import { relative, sign, turns, count, MATCH_TO } from './rules.js'
 
 export function position(b, side) {
   const key = Buffer.alloc(10)
@@ -37,7 +37,15 @@ export function matchMove(b, side, choices, notation) {
 
 let pending = 0,
   tail = Promise.resolve()
-function analyze(id, dice, ply) {
+function context(g, side) {
+  if (!g?.modern) return 'set cube use off\nnew game'
+  const commands = [`new match ${MATCH_TO}`, `set score ${g.score[1 - side]} ${g.score[side]}`]
+  if (g.score.includes(MATCH_TO - 1)) commands.push('set crawford ' + (g.crawford ? 'on' : 'off'))
+  if (g.cube > 1) commands.push('set cube value ' + g.cube, 'set cube owner ' + Number(g.owner === side))
+  return commands.join('\n')
+}
+
+function analyze(id, dice, ply, setup) {
   if (pending >= 10) throw Error('Engine busy')
   pending++
   const task = tail
@@ -53,6 +61,14 @@ function analyze(id, dice, ply) {
             },
             (error, output) => {
               if (error) return reject(error)
+              if (!dice) {
+                const action = output.match(/Proper cube action: (.*)/i)?.[1]
+                if (!action) return reject(Error('No cube result: ' + output.slice(-300)))
+                return resolve({
+                  offer: /^(optional )?(re)?double/i.test(action),
+                  take: !/, pass/i.test(action),
+                })
+              }
               const result = output.match(/^\s*1\.\s+.*?\s+((?:[\dbar]+\/[^\n]+?))\s+(?:Eq\.|MWC)/m)
               if (!result) return reject(Error('No engine result: ' + output.slice(-450)))
               resolve(result[1])
@@ -60,11 +76,12 @@ function analyze(id, dice, ply) {
           )
           proc.stdin.on('error', () => {})
           proc.stdin.end(`set player both human
-set cube use off
-new game
+${setup}
 set turn 1
 set board ${id}
-set dice ${dice[0]} ${dice[1]}
+${dice ? 'set dice ' + dice[0] + ' ' + dice[1] : ''}
+set evaluation cubedecision evaluation plies ${ply}
+set evaluation cubedecision evaluation noise 0
 set evaluation chequerplay evaluation plies ${ply}
 set evaluation chequerplay evaluation noise 0
 hint 10
@@ -89,12 +106,18 @@ function strength(b, side) {
   }
   return score
 }
-export async function choose(b, side, dice, level) {
+export async function cubeAdvice(g) {
+  // When the current cube already wins the match, a further offer cannot help.
+  if (g.score[g.turn] + g.cube >= MATCH_TO) return { offer: false, take: true }
+  return analyze(position(g.board, g.turn), null, g.level === 5 ? 2 : 0, context(g, g.turn))
+}
+
+export async function choose(b, side, dice, level, game) {
   const choices = [...new Map(turns(b, side, dice).map((t) => [t.board.join(), t])).values()]
   const win = choices.find((t) => !count(t.board, side))
   if (win || choices.length === 1) return win || choices[0]
   if (level >= 4) {
-    const notation = await analyze(position(b, side), dice, level === 5 ? 2 : 0)
+    const notation = await analyze(position(b, side), dice, level === 5 ? 2 : 0, context(game, side))
     const move = matchMove(b, side, choices, notation)
     if (!move) throw Error('Unmatched move: ' + notation + ' ' + position(b, side) + ' ' + dice)
     return move

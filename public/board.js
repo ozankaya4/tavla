@@ -24,7 +24,7 @@ const x = (p) => {
   return 3.8 + ((col + 0.5) * 43.6) / 6 + (col > 5 ? 5.2 : 0)
 }
 const pipMap = ['', '5', '37', '357', '1379', '13579', '134679']
-let game, selected, selectedDie, drag, dispatch, markers, anim, drop
+let game, selected, selectedDie, drag, dispatch, markers, animation, drop
 const rel = (p) => (game.me ? 25 - p : p)
 const bottom = (p) => p === 25 || (p <= 12 && p > 0)
 const moves = () => game.options.filter((m) => m.from === selected)
@@ -38,13 +38,17 @@ function dragStep(from, to) {
   return from + '-' + to
 }
 function select(p) {
-  const step = moves()
-    .filter((m) => m.to === p)
-    .sort((a, b) => Number(b.die === selectedDie) - Number(a.die === selectedDie) || b.die - a.die)[0]
-  if (step) {
-    dispatch('move', step)
+  const routes = moves().filter((m) => m.to === p)
+  const suggested = selectedDie && routes.find((m) => m.die === selectedDie)
+  if (suggested || routes.length === 1) {
+    dispatch('move', suggested || routes[0])
     return
   }
+  if (routes.length > 1) {
+    dispatch('routes', routes)
+    return
+  }
+  selectedDie = null
   selected = selected === p && p !== rel(25) ? null : p
   paint()
 }
@@ -52,8 +56,6 @@ function paint() {
   const g = game
   let html = '',
     buttons = ''
-  const latest = g.moves.at(-1)
-  const fromBefore = latest && rel(latest.from)
   for (let p = 0; p <= 25; p++) {
     const value = g.board[rel(p)],
       n = Math.abs(value)
@@ -66,9 +68,10 @@ function paint() {
       html += `<div class="piece ${value < 0 ? 'dark' : ''} ${marked ? 'selected' : ''}" data-point="${p}" style="left:${x(p)}%;top:${pointY(p, i, visible)}%">${last && n > visible ? '<b>' + n + '</b>' : ''}</div>`
     }
     if (bar && (!p || !src)) continue
-    const dest = moves().some((m) => m.to === rel(p))
+    const dest = moves().find((m) => m.to === rel(p))
+    const distance = dest?.path ? dest.dice.reduce((a, b) => a + b, 0) : 0
     const end = Math.min(94, 11 + n * 19)
-    buttons += `<button aria-label="${bar ? 'Kırık' : p + '. kapı'}${n ? ', ' + n + ' pul' : ''}" class="spot ${bar ? 'entry' : bottom(p) ? 'bottom' : ''} ${dest ? 'target' : src && selected == null && markers ? 'available' : ''}" data-p="${rel(p)}" style="${bar ? '' : 'left:' + (x(p) - 43.6 / 12) + '%;'}--end:${bottom(p) ? 100 - end : end}%" ${src || dest ? '' : 'disabled'}>${bar ? '' : '<span>' + p + '</span>'}</button>`
+    buttons += `<button aria-label="${bar ? 'Kırık' : p + '. kapı'}${n ? ', ' + n + ' pul' : ''}" data-distance="${distance || ''}" class="spot ${bar ? 'entry' : bottom(p) ? 'bottom' : ''} ${dest ? 'target' : src && selected == null && markers ? 'available' : ''}" data-p="${rel(p)}" style="${bar ? '' : 'left:' + (x(p) - 43.6 / 12) + '%;'}--end:${bottom(p) ? 100 - end : end}%" ${src || dest ? '' : 'disabled'}>${bar ? '' : '<span>' + p + '</span>'}</button>`
   }
   if (moves().some((m) => m.to === rel(0)))
     buttons += `<button class="spot exit bottom target" data-p="${rel(0)}" style="--end:50%" aria-label="Pul topla"></button>`
@@ -92,22 +95,20 @@ function paint() {
   }
   men.innerHTML = html
   spots.innerHTML = buttons
-  if (anim && latest && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const to = rel(latest.to)
+  if (animation?.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const to = rel(animation.at(-1).to)
     const el = [...men.querySelectorAll('[data-point="' + to + '"]')].at(-1)
     if (el && to) {
-      const left = x(fromBefore),
-        top = pointY(fromBefore, Math.min(5, Math.abs(g.board[latest.from])), 6)
-      el.animate(
-        [
-          { left: left + '%', top: top + '%', scale: 1.08 },
-          { left: el.style.left, top: el.style.top, scale: 1 },
-        ],
-        { duration: 245, easing: 'ease-out' },
-      )
+      const frames = animation.map(({ from }, i) => {
+        const p = rel(from)
+        const n = Math.abs(g.board[from]) + (i ? 1 : 0)
+        return { left: x(p) + '%', top: pointY(p, Math.min(5, n), Math.min(6, n + 1)) + '%', scale: 1.08 }
+      })
+      frames.push({ left: el.style.left, top: el.style.top, scale: 1 })
+      el.animate(frames, { duration: animation.length * 190 + 55, easing: 'ease-out' })
     }
   }
-  anim = false
+  animation = null
 }
 spots.addEventListener('pointerdown', (e) => {
   const el = e.target.closest('[data-p]')
@@ -169,7 +170,8 @@ export function renderBoard(g, send, show, rolling, moving) {
   selected = null
   selectedDie = null
   drag = null
-  anim = moving && drop !== dragStep(g.moves.at(-1).from, g.moves.at(-1).to)
+  const path = moving ? g.moves.slice(-moving) : []
+  animation = moving && drop !== dragStep(path[0].from, path.at(-1).to) ? path : null
   drop = null
   if (g.options.some((m) => m.from === rel(25))) selected = rel(25)
   paint()
@@ -183,6 +185,13 @@ export function renderBoard(g, send, show, rolling, moving) {
       return `<div class="die ${g.dice.length && i < 0 ? 'used' : ''} ${rolling ? 'rolling' : ''}">${[...pipMap[n]].map((p) => '<i style="grid-area:' + Math.ceil(p / 3) + '/' + (((p - 1) % 3) + 1) + '"></i>').join('')}</div>`
     })
     .join('')
-  dice.disabled = !live || g.turn !== g.me || g.won !== null || !!g.dice.length
+  dice.disabled =
+    !live ||
+    (!g.opening && g.turn !== g.me) ||
+    g.won !== null ||
+    !!g.dice.length ||
+    g.offer != null ||
+    g.closed ||
+    g.error
   dice.onclick = () => send('roll')
 }

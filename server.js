@@ -4,8 +4,22 @@ import { existsSync, readFileSync, writeFileSync, renameSync, readdirSync } from
 import { extname } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { WebSocketServer } from 'ws'
-import { initial, roll, advance, turns, count } from './rules.js'
-import { choose } from './bot.js'
+import {
+  startHand,
+  nextHand,
+  canDouble,
+  answerCube,
+  win,
+  throwDice,
+  closedOut,
+  advance,
+  options,
+  resolveMove,
+  count,
+  relative,
+  sign,
+} from './rules.js'
+import { choose, cubeAdvice } from './bot.js'
 
 const files = new Map(readdirSync('public').map((f) => ['/' + f, readFileSync('public/' + f)]))
 const types = {
@@ -44,6 +58,7 @@ const games = new Set(),
   sockets = new Map()
 const bots = new WeakSet(),
   hints = new WeakSet()
+const die = () => randomInt(1, 7)
 const id = () => randomBytes(24).toString('base64url')
 const savefile = process.env.SAVE
 let dirty = false
@@ -62,6 +77,9 @@ function register(g) {
 if (savefile && existsSync(savefile)) {
   for (const g of JSON.parse(readFileSync(savefile))) {
     if (Date.now() - g.time < 3600000) {
+      g.modern ??= false
+      g.cube ??= 1
+      g.offer ??= null
       g.away = g.keys.map(() => Date.now())
       register(g)
     }
@@ -74,25 +92,19 @@ function remove(g) {
   for (const key of g.keys) if (sessions.get(key) === g) sessions.delete(key)
   dirty = true
 }
-function start(g, side) {
-  Object.assign(g, {
-    board: initial(),
-    dice: [],
-    left: [],
-    moves: [],
-    history: [],
-    turn: side,
-    won: null,
-    reason: '',
-    again: [],
-    error: false,
-    points: 0,
-  })
-}
-function create(key, mode, level) {
-  const g = { keys: [key], mode, level, away: [0], score: [0, 0], rev: 0, time: Date.now() }
+function create(key, mode, level, modern) {
+  const g = {
+    modern: modern === true,
+    keys: [key],
+    mode,
+    level,
+    away: [0],
+    score: [0, 0],
+    rev: 0,
+    time: Date.now(),
+  }
   if (mode === 'invite') g.invite = id()
-  start(g, 0)
+  startHand(g, 0)
   register(g)
   return g
 }
@@ -100,14 +112,7 @@ function send(ws, data) {
   if (ws?.readyState === 1 && ws.bufferedAmount < 65536) ws.send(JSON.stringify(data))
 }
 function legal(g) {
-  if (!g.left.length || g.won !== null) return []
-  const out = new Map()
-  for (const {
-    path: [m],
-  } of turns(g.board, g.turn, g.left)) {
-    if (m) out.set(m.from + '-' + m.to + '-' + m.die, m)
-  }
-  return [...out.values()]
+  return g.won === null ? options(g.board, g.turn, g.left) : []
 }
 function publish(g) {
   g.rev++
@@ -118,49 +123,71 @@ function publish(g) {
   keys.forEach((key, me) =>
     send(sockets.get(key), {
       ...state,
+      canDouble: canDouble(g, me),
+      closed: closedOut(g.board, g.turn),
       me,
       away: away[1 - me] || 0,
       options: me === g.turn ? options : [],
       moves: moves.map((x) => x.step),
     }),
   )
-  if (g.mode === 'bot' && g.turn === 1 && g.won === null && !g.error && !bots.has(g) && sockets.has(keys[0]))
-    runBot(g)
+  if (botNeeded(g) && !bots.has(g) && sockets.has(keys[0])) runBot(g)
 }
-function throwDice(g) {
-  g.dice = roll(randomInt(1, 7), randomInt(1, 7))
-  g.left = g.dice.slice()
-}
-function move(g, step) {
-  g.moves.push({ step, board: g.board })
+function move(g, step, continued = false) {
+  const hit = step.to !== relative(0, g.turn) && g.board[step.to] === -sign(g.turn)
+  g.moves.push({ step: hit ? { ...step, hit } : step, board: g.board, continued })
   g.board = advance(g.board, g.turn, step)
   g.left.splice(g.left.indexOf(step.die), 1)
-}
-function win(g, side, reason = '', points = 1) {
-  g.won = side
-  g.points = points
-  g.score[side] += points
-  g.reason = reason
 }
 function finish(g) {
   g.history.unshift({ side: g.turn, dice: g.dice.slice(0, 2), steps: g.moves.map((x) => x.step) })
   g.history.length = Math.min(g.history.length, 200)
-  if (!count(g.board, g.turn)) win(g, g.turn, '', count(g.board, 1 - g.turn) === 15 ? 2 : 1)
+  if (!count(g.board, g.turn)) win(g, g.turn)
   else g.turn = 1 - g.turn
   g.moves = []
   g.dice = []
   g.left = []
 }
+function botNeeded(g) {
+  return (
+    g.mode === 'bot' &&
+    g.won === null &&
+    !g.error &&
+    !g.opening &&
+    (g.offer === 0 || (g.turn === 1 && g.offer == null))
+  )
+}
 async function runBot(g) {
   bots.add(g)
-  const active = () => games.has(g) && g.turn === 1 && g.won === null
+  const active = () => games.has(g) && botNeeded(g)
   try {
     await delay(500)
     if (!active()) return
-    if (!g.dice.length) throwDice(g)
+    if (g.offer === 0) {
+      const { take } = await cubeAdvice(g)
+      if (active()) {
+        answerCube(g, 1, take)
+        publish(g)
+      }
+      return
+    }
+    if (canDouble(g, 1) && (await cubeAdvice(g)).offer) {
+      if (active()) {
+        g.offer = 1
+        publish(g)
+      }
+      return
+    }
+    if (!active()) return
+    if (!g.dice.length && closedOut(g.board, 1)) {
+      finish(g)
+      publish(g)
+      return
+    }
+    if (!g.dice.length) throwDice(g, die)
     publish(g)
     const [result] = await Promise.all([
-      g.plan ? { path: g.plan.slice() } : choose(g.board, 1, g.left, g.level),
+      g.plan ? { path: g.plan.slice() } : choose(g.board, 1, g.left, g.level, g),
       delay(830),
     ])
     g.plan = result.path.slice()
@@ -206,13 +233,13 @@ function join(g, key) {
   g.mode = 'online'
   g.keys.push(key)
   g.away.push(0)
-  start(g, randomInt(2))
+  startHand(g, g.modern ? 0 : randomInt(2))
   sessions.set(key, g)
   publish(g)
 }
 const levelOf = (n) => (Number.isInteger(n) && n >= 1 && n <= 5 ? n : 3)
 function act(ws, msg) {
-  const { type, level, invite } = msg,
+  const { type, level, invite, modern } = msg,
     key = ws.key
   const g = sessions.get(key)
   if (type === 'join') {
@@ -225,33 +252,45 @@ function act(ws, msg) {
   if (['bot', 'lobby', 'invite', 'queue'].includes(type)) {
     leave(key)
     if (type === 'queue') {
-      const other = [...queue].find((room) => sockets.has(room.keys[0]))
+      const other = [...queue].find((room) => sockets.has(room.keys[0]) && room.modern === (modern === true))
       if (other) return join(other, key)
     }
-    return publish(create(key, type, levelOf(level)))
+    return publish(create(key, type, levelOf(level), modern))
   }
   if (!g || msg.rev !== g.rev) return
   const side = g.keys.indexOf(key)
-  if (type === 'level' && g.mode === 'bot' && g.turn === 0) g.level = levelOf(level)
+  if (type === 'level' && g.mode === 'bot' && g.turn === 0 && g.offer == null) g.level = levelOf(level)
   else if (type === 'retry' && g.error) g.error = false
   else if (type === 'again' && g.won !== null && g.keys.every(Boolean)) {
     if (!g.again.includes(side)) g.again.push(side)
-    if (g.again.length === g.keys.length) start(g, 1 - g.won)
-  } else if (g.won !== null || !['bot', 'online'].includes(g.mode) || g.turn !== side) return
-  else if (type === 'roll' && !g.dice.length) throwDice(g)
+    if (g.again.length === g.keys.length) nextHand(g)
+  } else if (g.won !== null || !['bot', 'online'].includes(g.mode) || g.error) return
+  else if (g.offer != null) {
+    if (!['take', 'drop'].includes(type) || !answerCube(g, side, type === 'take')) return
+  } else if (g.opening) {
+    if (type !== 'roll') return
+    throwDice(g, die)
+  } else if (g.turn !== side) return
+  else if (type === 'double' && canDouble(g, side)) g.offer = side
+  else if (type === 'roll' && !g.dice.length && !closedOut(g.board, side)) throwDice(g, die)
+  else if (type === 'finish' && !g.dice.length && closedOut(g.board, side)) finish(g)
   else if (type === 'move') {
-    const step = legal(g).find((m) => m.from === msg.from && m.to === msg.to && m.die === msg.die)
-    if (!step) return
-    move(g, step)
+    const path = resolveMove(legal(g), msg)
+    if (!path) return
+    path.forEach((step, i) => move(g, step, i > 0))
   } else if (type === 'undo' && g.moves.length) {
-    const last = g.moves.pop()
-    g.board = last.board
-    g.left.push(last.step.die)
+    let last
+    do {
+      last = g.moves.pop()
+      g.board = last.board
+    } while (last.continued)
+    g.left = g.dice.slice()
+    for (const { step } of g.moves) g.left.splice(g.left.indexOf(step.die), 1)
   } else if (type === 'finish' && g.dice.length && !legal(g).length) finish(g)
   else if (type === 'hint' && g.mode === 'bot' && legal(g).length && !hints.has(g)) {
     hints.add(g)
     const rev = g.rev
-    choose(g.board, side, g.left, g.left.length === 1 || (g.dice.length === 4 && g.moves.length) ? 3 : 5)
+    choose(g.board, side, g.left, g.left.length === 1 || (g.dice.length === 4 && g.moves.length) ? 3 : 5, g)
       .then(({ path }) => {
         if (sessions.get(key) === g && g.rev === rev) send(ws, { hint: path[0] })
       })
@@ -284,7 +323,7 @@ wss.on('connection', (ws) => {
       const key = (ws.key = known ? msg.key : id())
       sockets.set(key, ws)
       send(ws, { key })
-      const g = sessions.get(key) || create(key, msg.online ? 'lobby' : 'bot', levelOf(msg.level))
+      const g = sessions.get(key) || create(key, msg.online ? 'lobby' : 'bot', levelOf(msg.level), msg.modern)
       g.away[g.keys.indexOf(key)] = 0
       publish(g)
       return

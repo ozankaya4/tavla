@@ -4,6 +4,7 @@ const icon = (name) => '<svg aria-hidden="true"><use href="/icons.svg#' + name +
 document.querySelectorAll('[data-i]').forEach((el) => (el.outerHTML = icon(el.dataset.i)))
 const levels = ['Başlangıç', 'Kolay', 'Orta', 'Zor', 'Usta']
 const settings = {
+  modern: false,
   sound: true,
   numbers: true,
   markers: true,
@@ -51,7 +52,8 @@ function click(roll = false) {
 }
 function send(type, data = {}) {
   if (ws?.readyState !== 1) return notice('Bağlantı kuruluyor…')
-  ws.send(JSON.stringify({ type, rev: g?.rev, level: settings.level, ...data }))
+  if (type === 'routes') return pickRoute(data)
+  ws.send(JSON.stringify({ type, rev: g?.rev, modern: settings.modern, level: settings.level, ...data }))
 }
 function openInvite() {
   const code = invite
@@ -84,7 +86,8 @@ function connect() {
       return notice('Öneri · ' + notation(data.hint, g.me))
     }
     const rolling = !!data.dice.length && !!g && !g.dice.length
-    const moving = g && data.moves.length > g.moves.length
+    const moving = g && Math.max(0, data.moves.length - g.moves.length)
+    if (dialog.open && dialog.querySelector('.route')) dialog.close()
     if (rolling || moving) click(rolling)
     g = data
     if (g.mode === 'bot' && settings.level !== g.level) {
@@ -106,7 +109,41 @@ function connect() {
 }
 function notation(step, side) {
   const point = (n) => (side ? 25 - n : n)
-  return (point(step.from) === 25 ? 'Kırık' : point(step.from)) + ' → ' + (point(step.to) || 'Dışarı')
+  return (
+    (point(step.from) === 25 ? 'Kırık' : point(step.from)) +
+    ' → ' +
+    (point(step.to) || 'Dışarı') +
+    (step.hit ? ' ✕' : '')
+  )
+}
+function pickRoute(routes) {
+  const point = (n) => (g.me ? 25 - n : n)
+  const buttons = routes.map((option, i) => {
+    const path = option.path || [option]
+    const from = point(option.from)
+    const stops = path.map((step) => {
+      const p = point(step.to)
+      return p === 0 ? 'Dışarı' : p + (g.board[step.to] === (g.me ? 1 : -1) ? ' ✕' : '')
+    })
+    return (
+      '<button class="secondary route" data-route="' +
+      i +
+      '"><b>' +
+      [from === 25 ? 'Kırık' : from, ...stops].join(' → ') +
+      '</b><span>Zar ' +
+      path.map((m) => m.die).join(' + ') +
+      '</span></button>'
+    )
+  })
+  modal(
+    'Hamleni seç',
+    '<p>Aynı hedefe farklı yollar var. ✕ işareti kıracağın pulu gösterir.</p>' + buttons.join(''),
+  )
+  for (const button of dialog.querySelectorAll('.route'))
+    button.onclick = () => {
+      dialog.close()
+      send('move', routes[button.dataset.route])
+    }
 }
 const action = (type, name, label, disabled = false, cls = 'primary') =>
   `<button data-action="${type}" class="${cls}" ${disabled ? 'disabled' : ''}>${icon(name)}${label}</button>`
@@ -121,8 +158,8 @@ function render(rolling = false, moving = false) {
     end = g.won !== null
   $('#solo').classList.toggle('active', solo)
   $('#online').classList.toggle('active', !solo)
-  $('#me').classList.toggle('current', live && (end ? g.won === g.me : my))
-  $('#opponent').classList.toggle('current', live && (end ? g.won !== g.me : !my))
+  $('#me').classList.toggle('current', live && !g.opening && (end ? g.won === g.me : my))
+  $('#opponent').classList.toggle('current', live && !g.opening && (end ? g.won !== g.me : !my))
   $('#opponent strong').textContent = other
   $('#opponent .avatar').className = 'avatar ' + (solo ? 'bot' : live ? 'guest' : 'unknown')
   $('#opponent .avatar').innerHTML = (solo ? '' : icon('user-round')) + '<div class="piece"></div>'
@@ -130,12 +167,16 @@ function render(rolling = false, moving = false) {
   $('#opponent .piece').classList.toggle('dark', !g.me)
   $('#us').textContent = g.score[g.me]
   $('#them').textContent = g.score[1 - g.me]
+  $('#ruleset').hidden = !g.modern
+  const owner = g.owner == null ? 'ortada' : g.owner === g.me ? 'sende' : solo ? 'Atlas’ta' : 'rakipte'
+  $('#ruleset').textContent =
+    'Modern · 5 puan · ' + (g.crawford ? 'Crawford eli' : 'Vido ×' + g.cube + ' ' + owner)
   $('#levels').hidden = !solo
   $('#difficulty').textContent = levels[g.level - 1]
   $('.levelOptions').innerHTML = levels
     .map(
       (name, i) =>
-        `<button title="${name}" aria-label="${i + 1}. seviye · ${name}" aria-pressed="${g.level === i + 1}" class="${g.level === i + 1 ? 'active' : ''}" data-level="${i + 1}" ${my ? '' : 'disabled'}>${i + 1}</button>`,
+        `<button title="${name}" aria-label="${i + 1}. seviye · ${name}" aria-pressed="${g.level === i + 1}" class="${g.level === i + 1 ? 'active' : ''}" data-level="${i + 1}" ${my && g.offer == null ? '' : 'disabled'}>${i + 1}</button>`,
     )
     .join('')
   $('.footer').hidden = !live
@@ -160,44 +201,80 @@ function render(rolling = false, moving = false) {
       action('copy', 'copy', 'Linki kopyala') +
       secondary('lobby', 'x', 'İptal et')
   } else if (end) {
-    const result = g.won === g.me ? 'Kazandın!' : other + ' kazandı'
+    const result =
+      g.won === g.me
+        ? g.matchOver
+          ? 'Maçı kazandın!'
+          : 'Kazandın!'
+        : other + (g.matchOver ? ' maçı kazandı' : ' kazandı')
+    const factor = g.points / (g.cube || 1)
     const reason =
       g.reason === 'left'
         ? 'Rakip masadan ayrıldı.'
         : g.reason === 'timeout'
           ? 'Bağlantı süresi doldu.'
-          : g.points === 2
-            ? 'Mars! 2 puan.'
-            : '1 puan.'
+          : (g.reason === 'drop'
+              ? 'Vido reddedildi. '
+              : factor === 3
+                ? 'Katmerli mars! '
+                : factor === 2
+                  ? 'Mars! '
+                  : '') +
+            g.points +
+            ' puan.'
     html = '<h2>' + icon('trophy') + result + '</h2><p>' + reason + '</p>'
-    if (g.reason || (g.away && g.mode === 'online')) html += action('lobby', 'globe', 'Online oyunlar')
-    else if (g.again.includes(g.me)) html += waiting('Rövanş istendi', 'Rakibin yanıtı bekleniyor.')
-    else html += action('again', 'rotate-ccw', g.again.length ? 'Rövanşı kabul et' : 'Tekrar oyna')
+    if (['left', 'timeout'].includes(g.reason) || (g.away && g.mode === 'online'))
+      html += action('lobby', 'globe', 'Online oyunlar')
+    else if (g.again.includes(g.me))
+      html += waiting('Yanıt bekleniyor', 'Rakibin devam etmesini bekliyorsun.')
+    else
+      html += action(
+        'again',
+        'rotate-ccw',
+        g.modern && !g.matchOver ? 'Sonraki el' : g.again.length ? 'Rövanşı kabul et' : 'Tekrar oyna',
+      )
   } else if (g.error) {
     html =
       '<h2>Hamle hesaplanamadı</h2><p>Oyun kaldığı yerden devam edebilir.</p>' +
       action('retry', 'rotate-ccw', 'Tekrar dene')
+  } else if (g.offer != null) {
+    html =
+      g.offer === g.me
+        ? waiting('Vido teklifi', 'Rakibin ×' + 2 * g.cube + ' teklifini değerlendiriyor.')
+        : '<h2>' +
+          other +
+          ' vido çekti</h2><p>Kabul edersen küp sana geçer. Reddedersen ' +
+          g.cube +
+          ' puan kaybedersin.</p>' +
+          action('take', 'check', 'Kabul et · ×' + 2 * g.cube) +
+          secondary('drop', 'x', 'Reddet')
+  } else if (g.opening) {
+    html =
+      '<h2>Açılış zarı</h2><p>İkiniz için birer zar atılır. Yüksek atan bu iki zarla başlar.</p>' +
+      action('roll', 'dices', 'Zar at')
   } else {
     const rolled = !!g.dice.length,
       done = rolled && !g.options.length
     const title = my ? 'Sıra sende' : solo ? 'Atlas düşünüyor' : 'Sıra rakipte'
     const bar = g.board[g.me ? 0 : 25]
     const exit = g.options.some((m) => m.to === (g.me ? 25 : 0))
-    const tip = !my
-      ? rolled
-        ? 'Zarlar · ' + g.dice.join('  –  ')
-        : 'Zar atılması bekleniyor.'
-      : !rolled
-        ? g.history.length
-          ? 'Devam etmek için zar at.'
-          : 'Başlamak için zar at.'
-        : done
-          ? g.moves.length
-            ? 'Hamleni onayla veya geri al.'
-            : 'Oynayabileceğin hamle yok.'
-          : (bar ? 'Önce kırık pulu gir.' : exit ? 'Sağ kenara topla' : 'Kalan zarlar') +
-            ' · ' +
-            g.left.join('  –  ')
+    const tip = g.closed
+      ? 'Altı kapı da kapalı.'
+      : !my
+        ? rolled
+          ? 'Zarlar · ' + g.dice.join('  –  ')
+          : 'Zar atılması bekleniyor.'
+        : !rolled
+          ? g.history.length
+            ? 'Devam etmek için zar at.'
+            : 'Başlamak için zar at.'
+          : done
+            ? g.moves.length
+              ? 'Hamleni onayla veya geri al.'
+              : 'Oynayabileceğin hamle yok.'
+            : (bar ? 'Önce kırık pulu gir.' : exit ? 'Sağ kenara topla' : 'Kalan zarlar') +
+              ' · ' +
+              g.left.join('  –  ')
     html =
       '<h2><span class="dot ' +
       (my ? '' : 'wait') +
@@ -206,24 +283,34 @@ function render(rolling = false, moving = false) {
       '</h2><p>' +
       (g.away ? 'Rakibin bağlantısı kesildi.' : tip) +
       '</p>'
+    if (g.modern && rolled && !g.history.length && !g.moves.length) {
+      html = html.replace('<p>', '<p>Sen ' + g.dice[g.me] + ' · ' + other + ' ' + g.dice[1 - g.me] + '<br>')
+    }
     html += !my
       ? action('wait', 'loader-circle', 'Bekleniyor', true)
-      : !rolled
-        ? action('roll', 'dices', 'Zar at')
-        : action('finish', 'check', !g.moves.length && done ? 'Pas geç' : 'Hamleyi onayla', !done)
+      : g.closed
+        ? action('finish', 'check', 'Pas geç')
+        : !rolled
+          ? action('roll', 'dices', 'Zar at')
+          : action('finish', 'check', !g.moves.length && done ? 'Pas geç' : 'Hamleyi onayla', !done)
     html +=
       '<div class="pair">' +
-      action('undo', 'undo-2', 'Geri al', !my || !g.moves.length, '') +
-      (solo ? action('hint', 'lightbulb', busy ? 'Bekle…' : 'İpucu', busy || !g.options.length, '') : '') +
+      (g.canDouble
+        ? action('double', 'dices', 'Vido çek · ×' + 2 * g.cube, false, '')
+        : action('undo', 'undo-2', 'Geri al', !my || !g.moves.length, '')) +
+      (solo && !g.canDouble
+        ? action('hint', 'lightbulb', busy ? 'Bekle…' : 'İpucu', busy || !g.options.length, '')
+        : '') +
       '</div>'
     if (g.away) html += '<p class="away">60 saniye içinde dönmezse kazanırsın.</p>'
   }
-  $('.controls').classList.toggle('playing', live && !end && !g.error)
+  $('.controls').classList.toggle('playing', live && !end && !g.error && g.offer == null && !g.opening)
   $('.controls').innerHTML = html
   renderBoard(g, send, settings.markers, rolling, moving)
 }
 const dialog = $('dialog')
 function modal(title, body) {
+  $('#content').onchange = null
   $('#content').innerHTML = '<h2>' + title + '</h2>' + body
   dialog.showModal()
 }
@@ -266,24 +353,49 @@ $('#sound').onclick = () => {
 $('#settings').onclick = () => {
   modal(
     'Ayarlar',
-    [
-      ['numbers', 'Kapı numaraları'],
-      ['markers', 'Oynanabilir pulları göster'],
-      ['sound', 'Oyun sesleri'],
-    ]
-      .map(
-        ([key, label]) =>
-          '<label>' +
-          label +
-          '<input type="checkbox" name="' +
-          key +
-          '" ' +
-          (settings[key] ? 'checked' : '') +
-          '></label>',
-      )
-      .join(''),
+    '<label class="modernSetting"><span>Modern tavla<small>5 puanlık maç, açılış zarı, vido, katmerli mars ve Crawford eli.' +
+      (['online', 'queue', 'invite'].includes(g?.mode) ? ' Seçim bir sonraki masanda geçerli.' : '') +
+      '</small></span><input type="checkbox" name="modern" ' +
+      (settings.modern ? 'checked' : '') +
+      '></label>' +
+      [
+        ['numbers', 'Kapı numaraları'],
+        ['markers', 'Oynanabilir pulları göster'],
+        ['sound', 'Oyun sesleri'],
+      ]
+        .map(
+          ([key, label]) =>
+            '<label>' +
+            label +
+            '<input type="checkbox" name="' +
+            key +
+            '" ' +
+            (settings[key] ? 'checked' : '') +
+            '></label>',
+        )
+        .join(''),
   )
   $('#content').onchange = (e) => {
+    if (e.target.name === 'modern') {
+      const value = e.target.checked
+      const apply = () => {
+        settings.modern = value
+        prefs()
+        if (['bot', 'lobby'].includes(g?.mode)) send(g.mode)
+      }
+      if (g?.mode === 'bot' && (g.dice.length || g.history.length || g.score.some(Boolean))) {
+        modal(
+          'Yeni oyun başlat?',
+          '<p>Kural değişince mevcut oyun ve skor sıfırlanacak.</p>' +
+            action('confirm', 'check', 'Yeni oyun başlat'),
+        )
+        dialog.querySelector('[data-action=confirm]').onclick = () => {
+          dialog.close()
+          apply()
+        }
+      } else apply()
+      return
+    }
     settings[e.target.name] = e.target.checked
     prefs()
     render()
@@ -293,10 +405,12 @@ $('#help').onclick = () =>
   modal(
     'Nasıl oynanır?',
     `
-<h3>1 · Zar at</h3><p>Tek kişilik oyuna sen başlarsın. Online masada ilk oyuncu rastgele seçilir. Çift zar dört hamle verir.</p>
-<h3>2 · Pullarını ilerlet</h3><p>Bir pula, ardından işaretli hedefe dokun veya pulu sürükle. 24’ten 1’e doğru oyna. Mümkünse iki zarı da kullan. Yalnız biri oynanabiliyorsa büyük zar önceliklidir.</p>
-<h3>3 · Kapı al ve kır</h3><p>İki veya daha fazla rakip pulunun üzerine gidemezsin. Tek pulu kırarsın. Kırık pulun varsa önce onu oyuna sok.</p>
-<h3>4 · Pulları topla</h3><p>Tüm pulların 1–6 arasındayken bir pul seç ve sağ kenardaki altın hedefe dokun. 15 pulu ilk toplayan 1 puan alır. Rakip hiç toplamamışsa mars olur ve 2 puan kazanırsın.</p>`,
+<h3>1 · Zar at</h3><p>Klasik tek kişilik oyuna sen başlarsın. Klasik online masada ilk oyuncu rastgele seçilir. Klasik oyunda eli kazanan bir sonraki ele başlar. Çift zar dört hamle verir.</p>
+<h3>2 · Pullarını ilerlet</h3><p>Bir pula, ardından işaretli hedefe dokun veya pulu sürükle. 24’ten 1’e doğru oyna. + işaretli hedefe tek hamlede gidebilirsin. Her ara durak açık olmalı. Çiftlerde aynı pulu dört adım ilerletebilirsin. Mümkünse iki zarı da kullan. Yalnız biri oynanabiliyorsa büyük zar önceliklidir.</p>
+<h3>3 · Kapı al ve kır</h3><p>Rakibin iki veya daha çok pul koyduğu kapıya inemezsin. Tek pulunu kırarsın. Birden fazla kırığın varsa hepsini sokmadan başka pul oynayamazsın.</p>
+<h3>4 · Pulları topla</h3><p>Tüm pulların 1–6 arasındayken bir pul seç ve sağ kenardaki altın hedefe dokun. Büyük zarla yalnızca en uzaktaki pulu toplayabilirsin. 15 pulu ilk toplayan 1 puan alır. Rakip hiç toplamamışsa mars olur ve 2 puan kazanırsın.</p>
+<h3>Modern tavla · Ayarlar’dan açılır</h3><p>5 puana ulaşan maçı kazanır. Her el birer zar atılır. Eşitlikte zarlar yenilenir. Yüksek atan bu iki zarla oynar. Rakibin hiç toplamamışsa ve kırık pulu ya da senin evinde pulu varsa katmerli mars yaparsın. Elin değeri üçe katlanır.</p>
+<h3>Vido ve Crawford</h3><p>Açılıştan sonra sıra sendeyken zar atmadan önce elin değerini ikiye katlamayı önerebilirsin. Rakip reddederse elin mevcut puanını alırsın. Kabul ederse küp ona geçer ve sonraki teklifi yalnız o yapabilir. Bir oyuncu ilk kez 4 puana geldiğinde yalnız sonraki elde vido kapalıdır.</p>`,
   )
 $('#history').onclick = () =>
   g &&

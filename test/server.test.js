@@ -5,7 +5,7 @@ import test from 'node:test'
 import { WebSocket } from 'ws'
 import { initial } from '../rules.js'
 
-test('Invite, resume, matchmaking, server turn checks and undo', { timeout: 10000 }, async (t) => {
+async function launch(t) {
   const child = spawn(process.execPath, ['server.js'], {
     env: { ...process.env, HOST: '127.0.0.1', PORT: '0', SAVE: '', ORIGIN: '' },
   })
@@ -29,6 +29,11 @@ test('Invite, resume, matchmaking, server turn checks and undo', { timeout: 1000
     send('hello', { key })
     return { ws, send, next, key: (await next()).key, g: await next() }
   }
+  return client
+}
+
+test('Invite, resume, matchmaking, server turn checks and undo', { timeout: 10000 }, async (t) => {
+  const client = await launch(t)
   const a = await client(),
     b = await client()
   a.send('invite')
@@ -63,4 +68,76 @@ test('Invite, resume, matchmaking, server turn checks and undo', { timeout: 1000
   p.send('queue')
   assert.equal((await p.next()).mode, 'online')
   assert.equal((await resumed.next()).mode, 'online')
+})
+
+test(
+  'Online modern game validates combined moves, undo, offer, take and redouble at the server',
+  { timeout: 10000 },
+  async (t) => {
+    const client = await launch(t)
+    const a = await client(),
+      b = await client()
+    a.send('invite', { modern: true })
+    b.send('join', { invite: (await a.next()).invite })
+    let states = await Promise.all([a.next(), b.next()])
+    assert.ok(states.every((s) => s.opening && s.modern))
+    async function action(actor, type, extra = {}) {
+      actor.send(type, { rev: states[0].rev, ...extra })
+      states = await Promise.all([a.next(), b.next()])
+      assert.deepEqual(states[0].board, states[1].board)
+      return states[states[0].turn]
+    }
+    let current = await action(b, 'roll')
+    assert.equal(current.me, Number(current.dice[1] > current.dice[0]))
+    assert.notEqual(current.dice[0], current.dice[1])
+    const [player, other] = current.me ? [b, a] : [a, b]
+    const shortcut = current.options.find((m) => m.path)
+    assert.ok(shortcut)
+    const opening = current.dice
+    player.send('move', { ...shortcut, dice: [8, 9], rev: current.rev })
+    player.send('finish', { rev: current.rev })
+    current = await action(player, 'move', { ...shortcut, path: [{ from: 13, to: 0, die: 9 }] })
+    assert.deepEqual(current.left, [])
+    assert.equal(current.moves.length, 2)
+    current = await action(player, 'undo')
+    assert.deepEqual(current.board, initial())
+    assert.deepEqual(current.left, opening)
+    await action(player, 'move', shortcut)
+    current = await action(player, 'finish')
+    assert.equal(current.history[0].steps.length, 2)
+    assert.equal(current.canDouble, true)
+    current = await action(other, 'double')
+    other.send('roll', { rev: current.rev })
+    other.send('take', { rev: current.rev })
+    current = await action(player, 'take')
+    assert.equal(current.cube, 2)
+    assert.equal(current.owner, 1 - current.turn)
+    assert.equal(current.canDouble, false)
+    current = await action(other, 'roll')
+    while (current.options.length) current = await action(other, 'move', current.options[0])
+    current = await action(other, 'finish')
+    assert.equal(current.canDouble, true)
+    await action(player, 'double')
+    current = await action(other, 'drop')
+    assert.equal(current.won, current.me)
+    assert.equal(current.score[current.me], 2)
+    await action(player, 'again')
+    current = await action(other, 'again')
+    assert.ok(current.opening)
+    assert.equal(current.cube, 1)
+  },
+)
+
+test('Matchmaking keeps classic and modern tables separate', { timeout: 10000 }, async (t) => {
+  const client = await launch(t)
+  const a = await client(),
+    b = await client(),
+    c = await client()
+  a.send('queue')
+  assert.equal((await a.next()).mode, 'queue')
+  b.send('queue', { modern: true })
+  assert.equal((await b.next()).mode, 'queue')
+  c.send('queue', { modern: true })
+  assert.equal((await c.next()).mode, 'online')
+  assert.ok((await b.next()).modern)
 })

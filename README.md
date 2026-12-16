@@ -6,7 +6,10 @@ Bir pula ve hedefine dokun veya pulu sürükle. Hamleni onaylayana kadar geri al
 
 ## Oyun
 
-- Tek kişilik eli oyuncu açar. Online masada ilk oyuncu rastgele seçilir. Sonraki ele kaybeden başlar. Mars iki puandır.
+- **Klasik** varsayılan kural setidir. Tek kişilik oyuna oyuncu başlar. Online masada ilk oyuncu rastgele seçilir. Sonraki ele kazanan başlar. Mars iki puandır.
+- **Ayarlar → Modern tavla** seçeneğiyle 5 puanlık maç açabilirsin. Her el iki taraf için birer zar atılır, eşitlikte tekrarlanır. Yüksek atan, bu iki zarı kullanır. Açılıştan sonra kendi sıranda zar atmadan vido teklif edebilirsin. Teklifi reddeden, küpün mevcut değerini kaybeder. Kabul eden, küpü ve bir sonraki teklif hakkını alır. Mars iki, katmerli mars üç kat puan kazandırır. İlk kez 4 puana ulaşılmasını izleyen elde vido kapalıdır.
+- Rastgele eşleşmeler aynı kural setini kullanan oyuncuları bulur. Davet bağlantısında masayı açan tarafın kuralları geçerlidir.
+- **+** işaretli hedefler aynı pulu birden fazla zarla ilerletir. Ara duraklar tek tek kontrol edilir. Zar sırası farklı sonuçlar verirse yolu seçebilirsin. Geri al, bir seferde oynanan tüm adımları ve kırılan pulları geri yükler.
 - Node.js sunucusu zarları üretir ve her hamleyi doğrular. İki oyuncu da kendi taşlarını 24'ten 1'e doğru oynar.
 - İlk üç seviye sırasıyla rastgele hamle, yüksek değişkenlikli pozisyon değerlendirmesi ve düşük değişkenlikli değerlendirme kullanır.
 - Zor ve Usta seviyelerinde ayrı bir süreçte [GNU Backgammon](https://www.gnu.org/software/gnubg/) çalışır. Zor 0-ply, Usta 2-ply ayarında gürültüsüz analizin ilk önerisini oynar. Tek bir yasal sonuç veya doğrudan galibiyet varsa motor çağrılmaz. Motor hatasında zorluk düşmez, yeniden deneme sunulur.
