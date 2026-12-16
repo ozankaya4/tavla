@@ -441,3 +441,22 @@
     line-height: 3.8cqw;
   }
 }
+.struck,
+.impact {
+  position: absolute;
+  pointer-events: none;
+  width: 6.55%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  z-index: 6;
+}
+.struck {
+  will-change: transform;
+}
+.impact {
+  z-index: 7;
+  border: 0.35cqw solid #ffeaaf;
+  box-shadow:
+    0 0 1.2cqw 0.25cqw #ff993dbe,
+    inset 0 0 1.1cqw #ffba50;
+}

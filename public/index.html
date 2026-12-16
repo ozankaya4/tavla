@@ -17,13 +17,15 @@
     <header>
       <div class="wrap">
         <div class="brand"><img src="/logo.svg" alt="" />Tavla</div>
-        <nav aria-label="Oyun modu">
+        <nav aria-label="Oyun ve kurallar">
           <button id="solo" class="active"><i data-i="bot"></i>Tek kişilik</button
           ><button id="online"><i data-i="globe"></i>Online</button>
+          <button id="rules" aria-haspopup="dialog" aria-controls="guide">
+            <i data-i="book-open"></i>Kurallar
+          </button>
         </nav>
         <div class="utilities">
           <button id="sound" title="Ses"><i data-i="volume-2"></i></button>
-          <button id="help" title="Nasıl oynanır?"><i data-i="circle-help"></i></button>
           <button id="settings" title="Ayarlar"><i data-i="settings"></i></button>
         </div>
       </div>
@@ -68,10 +70,174 @@
         </div>
       </aside>
     </main>
-    <dialog>
+    <dialog id="game-dialog">
       <button class="close" aria-label="Kapat"><i data-i="x"></i></button>
       <div id="content"></div>
     </dialog>
+    <dialog id="guide" aria-labelledby="guide-title">
+      <button class="close" aria-label="Kuralları kapat"><i data-i="x"></i></button>
+      <h2 id="guide-title"><i data-i="book-open"></i>Oyun kuralları</h2>
+      <div role="tablist" aria-label="Tavla türü">
+        <button role="tab" id="classic-tab" aria-controls="classic-guide">Klasik tavla</button>
+        <button role="tab" id="modern-tab" aria-controls="modern-guide">Modern tavla</button>
+      </div>
+      <section role="tabpanel" id="classic-guide" aria-labelledby="classic-tab" tabindex="0">
+        <p class="lead">15 pulunu kendi evine getir ve rakibinden önce topla. Her el ayrı puanlanır.</p>
+        <details open>
+          <summary>Oyuna kim başlar?</summary>
+          <p>
+            Tek kişilik oyunda ilk zarları sen atarsın. Online masada ilk oyuncu rastgele seçilir. Sonraki ele
+            bir önceki elin kazananı başlar.
+          </p>
+        </details>
+        <div class="movement"></div>
+        <details>
+          <summary>El nasıl biter? Mars nedir?</summary>
+          <p>
+            Son pulunu ilk toplayan eli kazanır. Rakibin en az bir pul topladıysa
+            <strong>1 puan</strong> alırsın. Henüz hiç pul toplamadıysa mars yapar ve
+            <strong>2 puan</strong> alırsın.
+          </p>
+          <p>
+            Klasik oyunda vido küpü ve katmerli mars yoktur. Bir sonraki ele geçtiğinizde puanlarınız korunur.
+          </p>
+        </details>
+      </section>
+      <section role="tabpanel" id="modern-guide" aria-labelledby="modern-tab" tabindex="0" hidden>
+        <p class="lead">
+          Maçı <strong>5 puana</strong> ilk ulaşan kazanır. Bu kurallarla oynamak için
+          <strong>Ayarlar → Modern tavla</strong> seçeneğini aç.
+        </p>
+        <details open>
+          <summary>Açılış zarı nasıl oynanır?</summary>
+          <p>
+            Her elin başında iki oyuncu için birer zar atılır. Eşitlikte atış tekrarlanır. Yüksek atan oyuncu
+            ilk hamlesini <strong>bu iki zarla</strong> yapar. Örneğin sen 5, rakibin 3 attıysa 5 ve 3 ile sen
+            başlarsın.
+          </p>
+        </details>
+        <details>
+          <summary>Vido küpü nasıl kullanılır?</summary>
+          <p>
+            Her el küp ortada ve değeri <strong>1</strong> iken başlar. Açılış hamlesinden sonra sıra
+            sendeyken, zar atmadan önce <strong>Vido çek</strong> ile elin değerini ikiye katlamayı
+            önerebilirsin. Kırık pulun varken de teklif verebilirsin.
+          </p>
+          <p>
+            <strong>Kabul edilirse</strong> oyun devam eder ve küp rakibine geçer. Artık yalnız o katlama
+            teklif edebilir. Kabul edilen her teklifte küp el değiştirir.
+          </p>
+          <p>
+            <strong>Reddedilirse</strong> el biter. Teklifi yapan, küpün tekliften önceki değerini kazanır.
+            Örneğin 2’den 4’e çıkmayı önerirsen ve rakibin reddederse 2 puan alırsın.
+          </p>
+        </details>
+        <details>
+          <summary>Mars ve katmerli mars kaç puan?</summary>
+          <p>15 pulunu ilk topladığında rakibinin durumuna göre elin puanı hesaplanır.</p>
+          <dl>
+            <dt>Normal galibiyet</dt>
+            <dd>Rakibin en az bir pul topladı. Küpün değerini kazanırsın.</dd>
+            <dt>Mars</dt>
+            <dd>Rakibin hiç pul toplamadı. Küpün <strong>2 katını</strong> kazanırsın.</dd>
+            <dt>Katmerli mars</dt>
+            <dd>
+              Rakibin hiç pul toplamadı ve en az bir pulu hâlâ senin evinde ya da kırık. Küpün
+              <strong>3 katını</strong> kazanırsın.
+            </dd>
+          </dl>
+          <p class="example">Küp 2 iken normal galibiyet 2, mars 4, katmerli mars 6 puan getirir.</p>
+        </details>
+        <details>
+          <summary>Crawford eli ne zaman oynanır?</summary>
+          <p>
+            Bir oyuncu maçta ilk kez 4 puana ulaştığında <strong>yalnızca bir sonraki elde</strong> vido
+            kapatılır. Maç sürerse küp yeniden kullanılabilir.
+          </p>
+          <p class="example">
+            Skor 4–2 olduysa sıradaki el Crawford elidir. Skor 4–3’e gelirse vido yeniden açılır. 4–4’te
+            ikinci bir Crawford eli oynanmaz.
+          </p>
+        </details>
+        <div class="movement"></div>
+      </section>
+    </dialog>
+    <template id="movement-rules">
+      <details>
+        <summary>Pullar hangi yönde ilerler?</summary>
+        <p>
+          Başlangıçta 24. hanede 2, 13. hanede 5, 8. hanede 3 ve 6. hanede 5 pulun vardır. Pullarını
+          <strong>24’ten 1’e</strong> doğru ilerlet. Sağ alttaki 1–6 arasındaki haneler senin evindir.
+          Ortadaki çubuk hane sayılmaz.
+        </p>
+        <p>
+          Bir pula, ardından işaretli hedefe dokun veya pulu sürükle. Hamleni onaylayana kadar
+          <strong>Geri al</strong> ile değiştirebilirsin. Ayarlar’da
+          <strong>Otomatik hamle onayı</strong> açıksa son oynanabilir hamlenle birlikte sıran biter.
+        </p>
+      </details>
+      <details>
+        <summary>İki zarı aynı pulla oynayabilir miyim?</summary>
+        <p>
+          Evet. Her zarı ayrı bir pulla oynayabilir veya aynı pulu iki kez ilerletebilirsin. Tek bir zarın
+          değerini iki pula bölemezsin.
+        </p>
+        <p class="example">
+          <strong>5 ve 3 attın.</strong> 13’teki pulu 5’e götürmek için <strong>+8</strong> hedefine dokun.
+          Pulun önce 8’e veya 10’a inebilmesi gerekir. İkisi de kapalıysa bu hamleyi yapamazsın.
+        </p>
+        <p>
+          Ara hanede tek rakip pulu varsa onu da kırarsın. İki yol farklı sonuç veriyorsa hangi yolu
+          kullanacağını seçersin. <strong>✕</strong> kıracağın pulu gösterir.
+        </p>
+      </details>
+      <details>
+        <summary>Çift zar ve mecburi hamle nedir?</summary>
+        <p>
+          Çift geldiğinde aynı sayıyı dört kez oynarsın. Örneğin 3–3 ile dört ayrı pulu üçer hane
+          ilerletebilir veya yol açıksa tek pulu 12 hane götürebilirsin.
+        </p>
+        <p>
+          Oynayabildiğin kadar zar kullanmalısın. İki zarı da kullanabileceğin bir yol varsa o yolu izle.
+          İkisinden birini seçebiliyor ama birlikte oynayamıyorsan büyük zarı kullan. Yalnız küçük zar
+          oynanabiliyorsa onu oyna. Hiç hamlen yoksa <strong>Pas geç</strong>.
+        </p>
+      </details>
+      <details>
+        <summary>Kapı alma ve pul kırma nasıl işler?</summary>
+        <p>
+          Boş bir haneye veya kendi pullarının üzerine inebilirsin.
+          <strong>İki ya da daha fazla</strong> rakip pulunun bulunduğu hane kapalıdır. Üzerinden geçebilir
+          ama oraya inemezsin.
+        </p>
+        <p>
+          Rakibin tek pulunun bulunduğu haneye indiğinde o pulu kırarsın. Kırık pul ortadaki çubuğa alınır.
+        </p>
+      </details>
+      <details>
+        <summary>Kırık pul nasıl geri girer?</summary>
+        <p>
+          Önce bütün kırıklarını rakibin evinden oyuna sokmalısın. 1 ile 24’e, 2 ile 23’e, 3 ile 22’ye ve bu
+          şekilde 6 ile 19’a girersin. Girişte tek rakip pulunu kırabilirsin.
+        </p>
+        <p>
+          Birden fazla kırığın varsa girebildiklerini gir. Kırığın kaldığı sürece başka bir pulu oynayamazsın.
+          Altı giriş de kapalıysa zar atmadan pas geçebilirsin.
+        </p>
+      </details>
+      <details>
+        <summary>Pullar ne zaman ve nasıl toplanır?</summary>
+        <p>
+          Kalan tüm pulların kendi evindeyken bir pul seçip sağ kenardaki altın hedefe dokun. Zarın tam
+          karşılığındaki haneden pul alabilir veya geçerli bir hamleyle içeride ilerleyebilirsin.
+        </p>
+        <p class="example">
+          6 attın ve 6’da pulun yok. En uzaktaki pulun 5’teyse onu alabilirsin. 4 attığında ise 4 boşsa ve
+          5’te pulun varsa daha yakındaki bir pulu toplayamazsın. 1 açıksa 5’ten 1’e ilerleyebilirsin.
+        </p>
+        <p>Toplarken kırılırsan kırık pulunu oyuna sokup evine geri getirmeden toplamaya devam edemezsin.</p>
+      </details>
+    </template>
     <div id="notice" role="status" hidden></div>
     <script type="module" src="/app.js"></script>
   </body>

@@ -3,11 +3,21 @@ import { once } from 'node:events'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { WebSocket } from 'ws'
-import { initial } from '../rules.js'
+import { initial, startHand } from '../rules.js'
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
-async function launch(t) {
+async function launch(t, saved = []) {
+  let save = ''
+  if (saved.length) {
+    const dir = mkdtempSync(join(tmpdir(), 'tavla-'))
+    save = join(dir, 'games.json')
+    writeFileSync(save, JSON.stringify(saved))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+  }
   const child = spawn(process.execPath, ['server.js'], {
-    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', SAVE: '', ORIGIN: '' },
+    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', SAVE: save, ORIGIN: '' },
   })
   t.after(() => child.kill())
   const port = Number((await once(child.stdout, 'data'))[0].toString().split(' ')[1])
@@ -143,3 +153,77 @@ test('Matchmaking keeps classic and modern tables separate', { timeout: 10000 },
   assert.equal((await c.next()).mode, 'online')
   assert.ok((await b.next()).modern)
 })
+
+test(
+  'Auto-confirm waits for the final legal move and does not change the opponent’s preference',
+  { timeout: 10000 },
+  async (t) => {
+    const client = await launch(t)
+    const a = await client(),
+      b = await client()
+    a.send('invite', { modern: true })
+    b.send('join', { invite: (await a.next()).invite })
+    const start = await a.next()
+    await b.next()
+    a.send('roll', { rev: start.rev })
+    const states = await Promise.all([a.next(), b.next()])
+    const current = states[states[0].turn]
+    const [p, q] = current.me ? [b, a] : [a, b]
+    p.send('move', { rev: current.rev, autoConfirm: true, ...current.options.find((m) => m.die) })
+    const halfway = await p.next()
+    await q.next()
+    assert.equal(halfway.turn, current.turn)
+    assert.equal(halfway.left.length, 1)
+    p.send('move', { rev: halfway.rev, autoConfirm: true, ...halfway.options[0] })
+    const finished = await p.next()
+    assert.equal(finished.turn, 1 - current.turn)
+    assert.equal(finished.history[0].steps.length, 2)
+    assert.deepEqual(finished.completedMove, [finished.history[0].steps[1]])
+    assert.deepEqual((await q.next()).completedMove, finished.completedMove)
+    q.send('roll', { rev: finished.rev })
+    let manual = await q.next()
+    while (manual.options.length) {
+      q.send('move', { rev: manual.rev, ...manual.options[0] })
+      manual = await q.next()
+    }
+    assert.equal(manual.turn, manual.me)
+    assert.equal(manual.history.length, 1)
+    assert.ok(manual.moves.length)
+  },
+)
+test(
+  'Auto-confirm handles blocked remainders, combined hits and winning moves',
+  { timeout: 10000 },
+  async (t) => {
+    const cases = [
+      ['blocked', { 9: 1, 7: 3, 6: 5, 5: 3, 4: 3, 1: -2, 2: -2 }, [5, 6], 9, 3],
+      ['hits', { 13: 1, 6: 14, 7: -1, 5: -1, 22: -13 }, [6, 2], 13, 5],
+      ['win', { 2: 1, 23: -15 }, [2, 6], 2, 0],
+    ]
+    const games = cases.map(([key, points, dice]) => {
+      const g = { keys: [key], mode: 'bot', time: Date.now(), rev: 0, score: [0, 0], away: [0], level: 1 }
+      startHand(g, 0)
+      g.board = Object.assign(Array(26).fill(0), points)
+      g.dice = g.left = dice
+      return g
+    })
+    const client = await launch(t, games)
+    for (const [key, , , from, to] of cases) {
+      const player = await client(key)
+      const m = player.g.options.find((m) => m.from === from && m.to === to)
+      player.send('move', { rev: player.g.rev, ...m, autoConfirm: true })
+      const g = await player.next()
+      assert.equal(g.history.length, 1)
+      assert.equal(g.moves.length, 0)
+      if (key === 'win') assert.equal(g.won, 0)
+      else assert.equal(g.turn, 1)
+      if (key === 'hits') {
+        assert.deepEqual(
+          g.completedMove.map((s) => s.hit),
+          [true, true],
+        )
+        assert.equal(g.board[0], -2)
+      }
+    }
+  },
+)

@@ -24,7 +24,7 @@ const x = (p) => {
   return 3.8 + ((col + 0.5) * 43.6) / 6 + (col > 5 ? 5.2 : 0)
 }
 const pipMap = ['', '5', '37', '357', '1379', '13579', '134679']
-let game, selected, selectedDie, drag, dispatch, markers, animation, drop
+let game, selected, selectedDie, drag, dispatch, markers, drop
 const rel = (p) => (game.me ? 25 - p : p)
 const bottom = (p) => p === 25 || (p <= 12 && p > 0)
 const moves = () => game.options.filter((m) => m.from === selected)
@@ -95,20 +95,113 @@ function paint() {
   }
   men.innerHTML = html
   spots.innerHTML = buttons
-  if (animation?.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const to = rel(animation.at(-1).to)
-    const el = [...men.querySelectorAll('[data-point="' + to + '"]')].at(-1)
-    if (el && to) {
-      const frames = animation.map(({ from }, i) => {
-        const p = rel(from)
-        const n = Math.abs(g.board[from]) + (i ? 1 : 0)
-        return { left: x(p) + '%', top: pointY(p, Math.min(5, n), Math.min(6, n + 1)) + '%', scale: 1.08 }
-      })
-      frames.push({ left: el.style.left, top: el.style.top, scale: 1 })
-      el.animate(frames, { duration: animation.length * 190 + 55, easing: 'ease-out' })
-    }
+  syncBar()
+}
+
+// A turn can finish or the next die can be played before a captured checker
+// lands. Keep the flights outside the replaceable checker layer.
+const flights = new Set()
+const stepTime = 195
+const motion = matchMedia('(prefers-reduced-motion: reduce)')
+function syncBar() {
+  for (const bar of [0, 25]) {
+    const pieces = men.querySelectorAll('[data-point="' + bar + '"]')
+    const count = Math.abs(game.board[rel(bar)])
+    const pending = [...flights].filter((f) => f.bar === bar)
+    const landed = count - pending.length
+    pieces.forEach((el, i) => {
+      el.hidden = i >= landed
+      const label = el.querySelector('b')
+      if (label) label.textContent = landed > 2 ? landed : ''
+    })
   }
-  animation = null
+}
+function cancelFlights() {
+  for (const flight of flights) {
+    flight.piece.remove()
+    flight.ring.remove()
+    flight.effect.cancel()
+  }
+  flights.clear()
+}
+function animateHit(step, index, delay, bar, dark) {
+  const point = rel(step.to)
+  const origin = { left: x(point) + '%', top: pointY(point, 0, 1) + '%' }
+  const target = { left: '50%', top: pointY(bar, index, index + 1) + '%' }
+  const piece = document.createElement('div')
+  piece.className = 'piece struck' + (dark ? ' dark' : '')
+  const ring = document.createElement('div')
+  ring.className = 'impact'
+  Object.assign(ring.style, origin)
+  board.append(piece, ring)
+  const flight = { bar, piece, ring }
+  flights.add(flight)
+  const lift = bottom(point) ? -1 : 1
+  ring.animate(
+    [
+      { opacity: 0, transform: 'translate(-50%,-50%) scale(.72)' },
+      { opacity: 1, transform: 'translate(-50%,-50%) scale(1.04)', offset: 0.16 },
+      { opacity: 0, transform: 'translate(-50%,-50%) scale(1.75)' },
+    ],
+    { duration: 310, delay, fill: 'both' },
+  )
+  flight.effect = piece.animate(
+    [
+      { ...origin, transform: 'translate(-50%,-50%)' },
+      {
+        left: x(point) + (x(point) < 50 ? 1 : -1) + '%',
+        top: pointY(point, 0, 1) + lift * 3 + '%',
+        transform: 'translate(-50%,-50%) scale(1.09)',
+        filter: 'brightness(1.65)',
+        offset: 0.13,
+      },
+      {
+        left: (x(point) + 50) / 2 + '%',
+        top: (parseFloat(origin.top) + parseFloat(target.top)) / 2 - 7 + '%',
+        transform: 'translate(-50%,-50%) scale(1.18) rotateX(32deg)',
+        filter: 'drop-shadow(0 1.6cqw .8cqw #0009)',
+        offset: 0.48,
+      },
+      { ...target, transform: 'translate(-50%,-50%) scale(.94)', offset: 0.91 },
+      { ...target, transform: 'translate(-50%,-50%)' },
+    ],
+    { duration: 410, delay, fill: 'both' },
+  )
+  flight.effect.onfinish = () => {
+    piece.remove()
+    ring.remove()
+    flights.delete(flight)
+    syncBar()
+  }
+}
+
+function animateMove(path, dragged) {
+  const last = path.at(-1)
+  const to = rel(last.to)
+  const darkVictim = last.from > last.to
+  const bar = rel(darkVictim ? 0 : 25)
+  let index = Math.abs(game.board[rel(bar)]) - path.filter((step) => step.hit).length
+  for (const [i, step] of path.entries()) {
+    if (!step.hit) continue
+    const delay = dragged ? i * stepTime : (i + 1) * stepTime
+    animateHit(step, index++, delay, bar, darkVictim)
+  }
+  syncBar()
+  if (dragged || last.to === 0 || last.to === 25) return
+  const mover = [...men.querySelectorAll('[data-point="' + to + '"]')].at(-1)
+  if (!mover) return
+  const frames = path.map(({ from }, i) => {
+    const p = rel(from)
+    const n = Math.abs(game.board[from])
+    return {
+      left: x(p) + '%',
+      top: pointY(p, Math.min(5, n), Math.min(6, n + 1)) + '%',
+      transform: 'translate(-50%,-50%) scale(1.06)',
+      easing: 'ease-out',
+    }
+  })
+  frames.push({ left: mover.style.left, top: mover.style.top, transform: 'translate(-50%,-50%)' })
+  mover.animate(frames, { duration: path.length * stepTime })
 }
 spots.addEventListener('pointerdown', (e) => {
   const el = e.target.closest('[data-p]')
@@ -164,17 +257,36 @@ export function hint(step) {
     if (+el.dataset.p !== step.to) el.classList.remove('target')
 }
 export function renderBoard(g, send, show, rolling, moving) {
+  if (
+    game &&
+    (g.me !== game.me ||
+      g.mode !== game.mode ||
+      (g.moves.length < game.moves.length && g.dice.length) ||
+      (!g.dice.length && !g.history.length) ||
+      [...flights].some((f) => Math.abs(g.board[rel(f.bar)]) < Math.abs(game.board[rel(f.bar)])))
+  )
+    cancelFlights()
   game = g
   dispatch = send
   markers = show
   selected = null
   selectedDie = null
   drag = null
-  const path = moving ? g.moves.slice(-moving) : []
-  animation = moving && drop !== dragStep(path[0].from, path.at(-1).to) ? path : null
+  const path = moving ? (g.completedMove ?? g.moves.slice(-moving)) : []
+  const dragged = moving && drop === dragStep(path[0].from, path.at(-1).to)
   drop = null
   if (g.options.some((m) => m.from === rel(25))) selected = rel(25)
   paint()
+  if (path.length) {
+    if (!motion.matches) animateMove(path, dragged)
+    else if (path.some((step) => step.hit)) {
+      const bar = rel(path[0].from > path[0].to ? 0 : 25)
+      const checker = [...men.querySelectorAll('[data-point="' + bar + '"]')].at(-1)
+      checker?.animate([{ outline: '0.4cqw solid #ffd385' }, { outline: '0.4cqw solid transparent' }], {
+        duration: 700,
+      })
+    }
+  }
   const live = g.mode === 'bot' || g.mode === 'online'
   const faces = g.dice.length ? g.dice.slice(0, 2) : g.history[0]?.dice || [5, 3]
   const left = g.left.slice()

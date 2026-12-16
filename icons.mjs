@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 const names =
-  'bot globe volume-2 volume-x circle-help settings dices undo-2 lightbulb history rotate-ccw check x copy users link-2 loader-circle flag arrow-right trophy user-round chevron-down log-out move-up-right circle-check play list-restart'.split(
+  'bot globe volume-2 volume-x book-open settings dices undo-2 lightbulb history rotate-ccw check x copy users link-2 loader-circle flag arrow-right trophy user-round chevron-down log-out move-up-right circle-check play list-restart'.split(
     ' ',
   )
 const icons = names.map((name) => {

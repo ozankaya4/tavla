@@ -6,6 +6,10 @@ Bir pula ve hedefine dokun veya pulu sürükle. Hamleni onaylayana kadar geri al
 
 ## Oyun
 
+- **Kurallar** sekmesinden klasik ve modern tavlayı örneklerle inceleyebilirsin. İki açıklama arasında geçiş yapmak masanın kurallarını değiştirmez.
+- **Ayarlar → Otomatik hamle onayı** varsayılan olarak kapalıdır. Açıldığında son oynanabilir hamleyle sıra rakibe geçer. Hiç hamlen yoksa **Pas geç** düğmesini kullan. Tercih yalnızca kendi tarayıcında saklanır.
+- Kırılan pullar orta çubuğa taşınır. Cihazında hareket azaltma açıksa kırık pulun yeri kısa süre vurgulanır.
+
 - **Klasik** varsayılan kural setidir. Tek kişilik oyuna oyuncu başlar. Online masada ilk oyuncu rastgele seçilir. Sonraki ele kazanan başlar. Mars iki puandır.
 - **Ayarlar → Modern tavla** seçeneğiyle 5 puanlık maç açabilirsin. Her el iki taraf için birer zar atılır, eşitlikte tekrarlanır. Yüksek atan, bu iki zarı kullanır. Açılıştan sonra kendi sıranda zar atmadan vido teklif edebilirsin. Teklifi reddeden, küpün mevcut değerini kaybeder. Kabul eden, küpü ve bir sonraki teklif hakkını alır. Mars iki, katmerli mars üç kat puan kazandırır. İlk kez 4 puana ulaşılmasını izleyen elde vido kapalıdır.
 - Rastgele eşleşmeler aynı kural setini kullanan oyuncuları bulur. Davet bağlantısında masayı açan tarafın kuralları geçerlidir.

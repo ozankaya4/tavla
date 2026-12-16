@@ -5,6 +5,7 @@ document.querySelectorAll('[data-i]').forEach((el) => (el.outerHTML = icon(el.da
 const levels = ['Başlangıç', 'Kolay', 'Orta', 'Zor', 'Usta']
 const settings = {
   modern: false,
+  autoConfirm: false,
   sound: true,
   numbers: true,
   markers: true,
@@ -53,6 +54,7 @@ function click(roll = false) {
 function send(type, data = {}) {
   if (ws?.readyState !== 1) return notice('Bağlantı kuruluyor…')
   if (type === 'routes') return pickRoute(data)
+  if (type === 'move') data = { ...data, autoConfirm: settings.autoConfirm }
   ws.send(JSON.stringify({ type, rev: g?.rev, modern: settings.modern, level: settings.level, ...data }))
 }
 function openInvite() {
@@ -86,7 +88,7 @@ function connect() {
       return notice('Öneri · ' + notation(data.hint, g.me))
     }
     const rolling = !!data.dice.length && !!g && !g.dice.length
-    const moving = g && Math.max(0, data.moves.length - g.moves.length)
+    const moving = data.completedMove?.length || (g && Math.max(0, data.moves.length - g.moves.length))
     if (dialog.open && dialog.querySelector('.route')) dialog.close()
     if (rolling || moving) click(rolling)
     g = data
@@ -308,7 +310,7 @@ function render(rolling = false, moving = false) {
   $('.controls').innerHTML = html
   renderBoard(g, send, settings.markers, rolling, moving)
 }
-const dialog = $('dialog')
+const dialog = $('#game-dialog')
 function modal(title, body) {
   $('#content').onchange = null
   $('#content').innerHTML = '<h2>' + title + '</h2>' + body
@@ -329,7 +331,7 @@ function change(mode, data) {
     }
   } else send(mode, data)
 }
-$('.close').onclick = () => dialog.close()
+dialog.querySelector('.close').onclick = () => dialog.close()
 dialog.onclick = (e) => {
   if (e.target === dialog) dialog.close()
 }
@@ -357,6 +359,9 @@ $('#settings').onclick = () => {
       (['online', 'queue', 'invite'].includes(g?.mode) ? ' Seçim bir sonraki masanda geçerli.' : '') +
       '</small></span><input type="checkbox" name="modern" ' +
       (settings.modern ? 'checked' : '') +
+      '></label>' +
+      '<label class="modernSetting"><span>Otomatik hamle onayı<small>Son oynanabilir hamleni yaptığında sıra rakibe geçer. Bu hamleyi geri alamazsın.</small></span><input type="checkbox" name="autoConfirm" ' +
+      (settings.autoConfirm ? 'checked' : '') +
       '></label>' +
       [
         ['numbers', 'Kapı numaraları'],
@@ -401,17 +406,47 @@ $('#settings').onclick = () => {
     render()
   }
 }
-$('#help').onclick = () =>
-  modal(
-    'Nasıl oynanır?',
-    `
-<h3>1 · Zar at</h3><p>Klasik tek kişilik oyuna sen başlarsın. Klasik online masada ilk oyuncu rastgele seçilir. Klasik oyunda eli kazanan bir sonraki ele başlar. Çift zar dört hamle verir.</p>
-<h3>2 · Pullarını ilerlet</h3><p>Bir pula, ardından işaretli hedefe dokun veya pulu sürükle. 24’ten 1’e doğru oyna. + işaretli hedefe tek hamlede gidebilirsin. Her ara durak açık olmalı. Çiftlerde aynı pulu dört adım ilerletebilirsin. Mümkünse iki zarı da kullan. Yalnız biri oynanabiliyorsa büyük zar önceliklidir.</p>
-<h3>3 · Kapı al ve kır</h3><p>Rakibin iki veya daha çok pul koyduğu kapıya inemezsin. Tek pulunu kırarsın. Birden fazla kırığın varsa hepsini sokmadan başka pul oynayamazsın.</p>
-<h3>4 · Pulları topla</h3><p>Tüm pulların 1–6 arasındayken bir pul seç ve sağ kenardaki altın hedefe dokun. Büyük zarla yalnızca en uzaktaki pulu toplayabilirsin. 15 pulu ilk toplayan 1 puan alır. Rakip hiç toplamamışsa mars olur ve 2 puan kazanırsın.</p>
-<h3>Modern tavla · Ayarlar’dan açılır</h3><p>5 puana ulaşan maçı kazanır. Her el birer zar atılır. Eşitlikte zarlar yenilenir. Yüksek atan bu iki zarla oynar. Rakibin hiç toplamamışsa ve kırık pulu ya da senin evinde pulu varsa katmerli mars yaparsın. Elin değeri üçe katlanır.</p>
-<h3>Vido ve Crawford</h3><p>Açılıştan sonra sıra sendeyken zar atmadan önce elin değerini ikiye katlamayı önerebilirsin. Rakip reddederse elin mevcut puanını alırsın. Kabul ederse küp ona geçer ve sonraki teklifi yalnız o yapabilir. Bir oyuncu ilk kez 4 puana geldiğinde yalnız sonraki elde vido kapalıdır.</p>`,
-  )
+const guide = $('#guide')
+const ruleTabs = [...guide.querySelectorAll('[role="tab"]')]
+for (const container of guide.querySelectorAll('.movement')) {
+  container.append($('#movement-rules').content.cloneNode(true))
+}
+function selectRules(tab) {
+  for (const button of ruleTabs) {
+    const current = button === tab
+    button.setAttribute('aria-selected', String(current))
+    button.tabIndex = current ? 0 : -1
+    const panel = document.getElementById(button.getAttribute('aria-controls'))
+    panel.hidden = !current
+    if (current) panel.scrollTop = 0
+  }
+  tab.focus({ preventScroll: true })
+}
+for (const tab of ruleTabs) {
+  tab.onclick = () => selectRules(tab)
+  tab.onkeydown = (event) => {
+    const keys = {
+      Home: 0,
+      End: 1,
+      ArrowLeft: 1 - ruleTabs.indexOf(tab),
+      ArrowRight: 1 - ruleTabs.indexOf(tab),
+    }
+    if (!Object.hasOwn(keys, event.key)) return
+    event.preventDefault()
+    selectRules(ruleTabs[keys[event.key]])
+  }
+}
+$('#rules').onclick = () => {
+  guide.showModal()
+  selectRules((g?.modern ?? settings.modern) ? $('#modern-tab') : $('#classic-tab'))
+}
+guide.querySelector('.close').onclick = () => guide.close()
+guide.onclick = (event) => {
+  if (event.target !== guide) return
+  const { left, right, top, bottom } = guide.getBoundingClientRect()
+  if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom)
+    guide.close()
+}
 $('#history').onclick = () =>
   g &&
   modal(

@@ -114,7 +114,7 @@ function send(ws, data) {
 function legal(g) {
   return g.won === null ? options(g.board, g.turn, g.left) : []
 }
-function publish(g) {
+function publish(g, completedMove) {
   g.rev++
   g.time = Date.now()
   dirty = true
@@ -123,6 +123,7 @@ function publish(g) {
   keys.forEach((key, me) =>
     send(sockets.get(key), {
       ...state,
+      completedMove,
       canDouble: canDouble(g, me),
       closed: closedOut(g.board, g.turn),
       me,
@@ -288,6 +289,11 @@ function act(ws, msg) {
     const path = resolveMove(legal(g), msg)
     if (!path) return
     path.forEach((step, i) => move(g, step, i > 0))
+    if (msg.autoConfirm === true && !legal(g).length) {
+      finish(g)
+      // Include the final gesture in this update so both boards can animate it.
+      return publish(g, g.history[0].steps.slice(-path.length))
+    }
   } else if (type === 'undo' && g.moves.length) {
     let last
     do {
