@@ -57,21 +57,23 @@ function paint() {
   let html = '',
     buttons = ''
   for (let p = 0; p <= 25; p++) {
-    const value = g.board[rel(p)],
+    // Only the layout is mirrored. Labels and clicks use the same point on both boards.
+    const point = rel(p)
+    const value = g.board[point],
       n = Math.abs(value)
     const bar = p === 0 || p === 25
     const visible = Math.min(n, bar ? 2 : 6)
-    const src = g.options.some((m) => m.from === rel(p))
+    const src = g.options.some((m) => m.from === point)
     for (let i = 0; i < visible; i++) {
       const last = i === visible - 1
-      const marked = last && selected === rel(p)
+      const marked = last && selected === point
       html += `<div class="piece ${value < 0 ? 'dark' : ''} ${marked ? 'selected' : ''}" data-point="${p}" style="left:${x(p)}%;top:${pointY(p, i, visible)}%">${last && n > visible ? '<b>' + n + '</b>' : ''}</div>`
     }
     if (bar && (!p || !src)) continue
-    const dest = moves().find((m) => m.to === rel(p))
+    const dest = moves().find((m) => m.to === point)
     const distance = dest?.path ? dest.dice.reduce((a, b) => a + b, 0) : 0
     const end = Math.min(94, 11 + n * 19)
-    buttons += `<button aria-label="${bar ? 'Kırık' : p + '. kapı'}${n ? ', ' + n + ' pul' : ''}" data-distance="${distance || ''}" class="spot ${bar ? 'entry' : bottom(p) ? 'bottom' : ''} ${dest ? 'target' : src && selected == null && markers ? 'available' : ''}" data-p="${rel(p)}" style="${bar ? '' : 'left:' + (x(p) - 43.6 / 12) + '%;'}--end:${bottom(p) ? 100 - end : end}%" ${src || dest ? '' : 'disabled'}>${bar ? '' : '<span>' + p + '</span>'}</button>`
+    buttons += `<button aria-label="${bar ? 'Kırık' : point + '. kapı'}${n ? ', ' + n + ' pul' : ''}" data-distance="${distance || ''}" class="spot ${bar ? 'entry' : bottom(p) ? 'bottom' : ''} ${dest ? 'target' : src && selected == null && markers ? 'available' : ''}" data-p="${point}" style="${bar ? '' : 'left:' + (x(p) - 43.6 / 12) + '%;'}--end:${bottom(p) ? 100 - end : end}%" ${src || dest ? '' : 'disabled'}>${bar ? '' : '<span>' + point + '</span>'}</button>`
   }
   if (moves().some((m) => m.to === rel(0)))
     buttons += `<button class="spot exit bottom target" data-p="${rel(0)}" style="--end:50%" aria-label="Pul topla"></button>`

@@ -1,5 +1,5 @@
 import { renderBoard, hint } from './board.js'
-import { preview, confirmed, automaticAction, distinctRoutes, mustPass } from './play.js'
+import { preview, confirmed, automaticAction, distinctRoutes, mustPass, notation } from './play.js'
 const $ = (s) => document.querySelector(s)
 const icon = (name) => '<svg aria-hidden="true"><use href="/icons.svg#' + name + '"/></svg>'
 document.querySelectorAll('[data-i]').forEach((el) => (el.outerHTML = icon(el.dataset.i)))
@@ -163,7 +163,7 @@ function connect() {
       render()
       hint(data.hint)
       scheduleAction()
-      return notice('Öneri · ' + notation(data.hint, g.me))
+      return notice('Öneri · ' + notation(g, [data.hint]))
     }
     // WebSocket updates arrive in order. Keep a later local gesture on
     // screen when an earlier one is acknowledged, without replaying its effects.
@@ -191,31 +191,19 @@ function connect() {
     setTimeout(connect, 1300)
   }
 }
-function notation(step, side) {
-  const point = (n) => (side ? 25 - n : n)
-  return (
-    (point(step.from) === 25 ? 'Kırık' : point(step.from)) +
-    ' → ' +
-    (point(step.to) || 'Dışarı') +
-    (step.hit ? ' ✕' : '')
-  )
-}
 function pickRoute(routes) {
   routes = distinctRoutes(g, routes)
   if (routes.length === 1) return send('move', routes[0])
-  const point = (n) => (g.me ? 25 - n : n)
   const buttons = routes.map((option, i) => {
-    const path = option.path || [option]
-    const from = point(option.from)
-    const stops = path.map((step) => {
-      const p = point(step.to)
-      return p === 0 ? 'Dışarı' : p + (g.board[step.to] === (g.me ? 1 : -1) ? ' ✕' : '')
-    })
+    const path = (option.path || [option]).map((step) => ({
+      ...step,
+      hit: g.board[step.to] === (g.me ? 1 : -1),
+    }))
     return (
       '<button class="secondary route" data-route="' +
       i +
       '"><b>' +
-      [from === 25 ? 'Kırık' : from, ...stops].join(' → ') +
+      notation(g, path) +
       '</b><span>Zar ' +
       path.map((m) => m.die).join(' + ') +
       '</span></button>'
@@ -563,7 +551,7 @@ $('#history').onclick = () =>
               '</b><span>' +
               t.dice.join(' · ') +
               '</span><span>' +
-              (t.steps.map((step) => notation(step, t.side)).join('<br>') || 'Pas') +
+              (t.steps.map((step) => notation(g, [step], t.side)).join('<br>') || 'Pas') +
               '</span></div>',
           )
           .join('')

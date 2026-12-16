@@ -1,4 +1,16 @@
-import { closedOut, finishTurn, options, playStep, resolveMove, turns } from '../rules.js'
+import { closedOut, finishTurn, options, playStep, relative, resolveMove, turns } from '../rules.js'
+
+// Online notation uses the shared board indices, independent of the viewer.
+// In solo games keep the existing notation from the moving side's perspective.
+export function notation(g, path, side = g.me) {
+  const point = (p) => (g.mode === 'online' ? p : relative(p, side))
+  const from = path[0].from
+  const stops = path.map(({ to, hit }) => {
+    if (to === relative(0, side)) return 'Dışarı'
+    return point(to) + (hit ? ' ✕' : '')
+  })
+  return [from === relative(25, side) ? 'Kırık' : point(from), ...stops].join(' → ')
+}
 
 function active(g) {
   return (

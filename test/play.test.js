@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { startHand, options, closedOut } from '../rules.js'
-import { automaticAction, forcedMove, distinctRoutes, preview, confirmed } from '../public/play.js'
+import { automaticAction, forcedMove, distinctRoutes, preview, confirmed, notation } from '../public/play.js'
 
 function position(points, dice, side = 0) {
   const g = { mode: 'online', me: side, score: [0, 0], rev: 10, canDouble: false }
@@ -117,4 +117,25 @@ test('A combined hit is predicted without changing the original board and can be
   assert.ok(!confirmed(next, { ...next, resync: true }))
   assert.ok(!confirmed(next, { ...next, board: g.board }))
   assert.equal(move(g, { from: 13, to: 11, die: 2 }), null)
+})
+
+test('Online moves, entries and bear-offs use the same numbers for both viewers', () => {
+  for (const me of [0, 1]) {
+    const g = { mode: 'online', me }
+    assert.equal(notation(g, [{ from: 13, to: 8 }], 0), '13 → 8')
+    assert.equal(notation(g, [{ from: 12, to: 17, hit: true }], 1), '12 → 17 ✕')
+    assert.equal(notation(g, [{ from: 25, to: 22 }], 0), 'Kırık → 22')
+    assert.equal(notation(g, [{ from: 0, to: 3 }], 1), 'Kırık → 3')
+    assert.equal(notation(g, [{ from: 6, to: 0 }], 0), '6 → Dışarı')
+    assert.equal(notation(g, [{ from: 19, to: 25 }], 1), '19 → Dışarı')
+  }
+})
+
+test('Dark route choices show shared intermediate points and keep the solo convention for Atlas', () => {
+  const path = [
+    { from: 12, to: 17, hit: true },
+    { from: 17, to: 20 },
+  ]
+  assert.equal(notation({ mode: 'online', me: 1 }, path), '12 → 17 ✕ → 20')
+  assert.equal(notation({ mode: 'bot', me: 0 }, path, 1), '13 → 8 ✕ → 5')
 })
