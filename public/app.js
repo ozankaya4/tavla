@@ -1,0 +1,174 @@
+import {renderBoard,hint} from './board.js'
+const $=s=>document.querySelector(s)
+const icon=name=>'<svg aria-hidden="true"><use href="/icons.svg#'+name+'"/></svg>'
+document.querySelectorAll('[data-i]').forEach(el=>el.outerHTML=icon(el.dataset.i))
+const levels=['Başlangıç','Kolay','Orta','Zor','Usta']
+const settings={sound:true,numbers:true,markers:true,level:3,...JSON.parse(localStorage.tavlaPrefs||'{}')}
+let g,ws,toastTimer,context,invite=location.hash.slice(1),busy=false
+function prefs(){
+  localStorage.tavlaPrefs=JSON.stringify(settings)
+  $('#board').classList.toggle('nonumbers',!settings.numbers)
+  $('#sound').innerHTML=icon(settings.sound?'volume-2':'volume-x')
+  $('#sound').title=settings.sound?'Sesi kapat':'Sesi aç'
+}
+prefs()
+function notice(text){
+  $('#notice').hidden=false
+  $('#notice').textContent=text
+  clearTimeout(toastTimer)
+  toastTimer=setTimeout(()=>$('#notice').hidden=true,3000)
+}
+addEventListener('pointerdown',()=>{
+  if(!context&&window.AudioContext)context=new AudioContext()
+  context?.resume()
+})
+function click(roll=false){
+  if(!settings.sound||!context)return
+  for(let i=0;i<(roll?8:2);i++){
+    const t=context.currentTime+(roll?i*.04+Math.random()*.02:i*.014)
+    const o=context.createOscillator(),gain=context.createGain()
+    o.frequency.value=(roll?490+Math.random()*660:310+i*360)
+    o.type='triangle'
+    o.connect(gain).connect(context.destination)
+    gain.gain.setValueAtTime(.13,t)
+    gain.gain.exponentialRampToValueAtTime(.001,t+.062)
+    o.start(t);o.stop(t+.063)
+  }
+}
+function send(type,data={}){
+  if(ws?.readyState!==1)return notice('Bağlantı kuruluyor…')
+  ws.send(JSON.stringify({type,rev:g?.rev,level:settings.level,...data}))
+}
+function connect(){
+  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/play')
+  ws.onopen=()=>send('hello',{key:sessionStorage.tavlaKey,online:!!invite})
+  ws.onmessage=e=>{
+    const data=JSON.parse(e.data)
+    if(data.key){sessionStorage.tavlaKey=data.key;return}
+    busy=false
+    if(data.notice){notice(data.notice);return render()}
+    if(data.hint){
+      render()
+      hint(data.hint)
+      return notice('Öneri · '+notation(data.hint,g.me))
+    }
+    const rolling=!!data.dice.length&&!!g&&!g.dice.length
+    const moving=g && data.moves.length>g.moves.length
+    if(rolling||moving)click(rolling)
+    g=data
+    if(g.mode==='bot'){settings.level=g.level;prefs()}
+    render(rolling,moving)
+    if(invite){
+      const code=invite
+      invite=''
+      history.replaceState(null,'',location.pathname)
+      if(g.invite!==code) change('join',{invite:code})
+    }
+  }
+  ws.onclose=()=>{
+    notice('Yeniden bağlanılıyor…')
+    setTimeout(connect,1300)
+  }
+}
+function notation(step,side){
+  const point=n=>side?25-n:n
+  return (point(step.from)===25?'Kırık':point(step.from))+' → '+(point(step.to)||'Dışarı')
+}
+const action=(type,name,label,disabled=false,cls='primary')=>`<button data-action="${type}" class="${cls}" ${disabled?'disabled':''}>${icon(name)}${label}</button>`
+const waiting=(name,text)=>'<h2>'+icon('loader-circle').replace('<svg','<svg class="spin"')+name+'</h2><p>'+text+'</p>'
+function render(rolling=false,moving=false){
+  if(!g)return
+  const solo=g.mode==='bot', live=solo||g.mode==='online', my=g.turn===g.me
+  const other=solo?'Atlas':'Rakip',end=g.won!==null
+  $('#solo').classList.toggle('active',solo)
+  $('#online').classList.toggle('active',!solo)
+  $('#me').classList.toggle('current',live&&(end?g.won===g.me:my))
+  $('#opponent').classList.toggle('current',live&&(end?g.won!==g.me:!my))
+  $('#opponent strong').textContent=other
+  $('#opponent .avatar').className='avatar '+(solo?'bot':live?'guest':'unknown')
+  $('#opponent .avatar').innerHTML=(solo?'':icon('user-round'))+'<div class="piece"></div>'
+  $('#me .piece').classList.toggle('dark',!!g.me)
+  $('#opponent .piece').classList.toggle('dark',!g.me)
+  $('#us').textContent=g.score[g.me]
+  $('#them').textContent=g.score[1-g.me]
+  $('#levels').hidden=!solo
+  $('#difficulty').textContent=levels[g.level-1]
+  $('.levelOptions').innerHTML=levels.map((name,i)=>`<button title="${name}" aria-label="${i+1}. seviye · ${name}" aria-pressed="${g.level===i+1}" class="${g.level===i+1?'active':''}" data-level="${i+1}" ${my?'':'disabled'}>${i+1}</button>`).join('')
+  $('.footer').hidden=!live
+  $('#new').innerHTML=solo?icon('rotate-ccw')+'Yeni oyun':icon('log-out')+'Masadan ayrıl'
+  const secondary=(type,name,label)=>action(type,name,label,false,'secondary')
+  let html=''
+  if(g.mode==='lobby'){
+    html='<h2>Online oyna</h2><p>Bir rakiple eşleş veya arkadaşını davet et.</p>'+action('queue','users','Eşleş')+secondary('invite','link-2','Davet linki oluştur')
+  }else if(g.mode==='queue'){
+    html=waiting('Rakip aranıyor','Sıradaki oyuncuyla eşleşeceksin.')+secondary('lobby','x','İptal et')
+  }else if(g.mode==='invite'){
+    html=waiting('Masa hazır','Bağlantıyı arkadaşınla paylaş.')+'<input type="text" id="link" readonly value="'+location.origin+'/#'+g.invite+'">'+action('copy','copy','Linki kopyala')+secondary('lobby','x','İptal et')
+  }else if(end){
+    const result=g.won===g.me?'Kazandın!':other+' kazandı'
+    const reason=g.reason==='left'?'Rakip masadan ayrıldı.':g.reason==='timeout'?'Bağlantı süresi doldu.':g.points===2?'Mars! 2 puan.':'1 puan.'
+    html='<h2>'+icon('trophy')+result+'</h2><p>'+reason+'</p>'
+    if(g.reason||g.away&&g.mode==='online')html+=action('lobby','globe','Online oyunlar')
+    else if(g.again.includes(g.me))html+=waiting('Rövanş istendi','Rakibin yanıtı bekleniyor.')
+    else html+=action('again','rotate-ccw',g.again.length?'Rövanşı kabul et':'Tekrar oyna')
+  }else if(g.error){
+    html='<h2>Hamle hesaplanamadı</h2><p>Oyun kaldığı yerden devam edebilir.</p>'+action('retry','rotate-ccw','Tekrar dene')
+  }else{
+    const rolled=!!g.dice.length,done=rolled&&!g.options.length
+    const title=my?'Sıra sende':solo?'Atlas düşünüyor':'Sıra rakipte'
+    const bar=g.board[g.me?0:25]
+    const tip=!my?(rolled?'Zarlar · '+g.dice.join('  –  '):'Zar atılması bekleniyor.'):
+      !rolled?(g.history.length?'Devam etmek için zar at.':'Başlamak için zar at.'):
+      done?(g.moves.length?'Hamleni onayla veya geri al.':'Oynayabileceğin hamle yok.'):
+      (bar?'Önce kırık pulu gir.':'Kalan zarlar')+' · '+g.left.join('  –  ')
+    html='<h2><span class="dot '+(my?'':'wait')+'"></span>'+title+'</h2><p>'+(g.away?'Rakibin bağlantısı kesildi.':tip)+'</p>'
+    html+=!my?action('wait','loader-circle','Bekleniyor',true):
+      !rolled?action('roll','dices','Zar at'):action('finish','check',!g.moves.length&&done?'Pas geç':'Hamleyi onayla',!done)
+    html+='<div class="pair">'+action('undo','undo-2','Geri al',!my||!g.moves.length,'')+(solo?action('hint','lightbulb',busy?'Bekle…':'İpucu',busy||!g.options.length,''):'')+'</div>'
+    if(g.away)html+='<p class="away">60 saniye içinde dönmezse kazanırsın.</p>'
+  }
+  $('.controls').innerHTML=html
+  renderBoard(g,send,settings.markers,rolling,moving)
+}
+const dialog=$('dialog')
+function modal(title,body){
+  $('#content').innerHTML='<h2>'+title+'</h2>'+body
+  dialog.showModal()
+}
+function change(mode,data){
+  if(g?.won===null && (g.mode==='online'||g.mode==='bot'&&(g.history.length||g.dice.length))){
+    modal(g.mode==='online'?'Masadan ayrıl?':'Oyunu bitir?', '<p>'+(g.mode==='online'?'Bu eli rakibin kazanacak.':'Mevcut oyun ve skor sıfırlanacak.')+'</p>'+action('confirm','check','Devam et'))
+    $('[data-action=confirm]').onclick=()=>{dialog.close();send(mode,data)}
+  }else send(mode,data)
+}
+$('.close').onclick=()=>dialog.close()
+dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
+$('#solo').onclick=()=>{if(g?.mode!=='bot')change('bot')}
+$('#online').onclick=()=>{if(g?.mode==='bot')change('lobby')}
+$('#new').onclick=()=>change(g.mode==='bot'?'bot':'lobby')
+$('.levelOptions').onclick=e=>{if(e.target.dataset.level)send('level',{level:+e.target.dataset.level})}
+$('#sound').onclick=()=>{settings.sound=!settings.sound;prefs();click()}
+$('#settings').onclick=()=>{
+  modal('Ayarlar',[['numbers','Kapı numaraları'],['markers','Oynanabilir pulları göster'],['sound','Oyun sesleri']].map(([key,label])=>'<label>'+label+'<input type="checkbox" name="'+key+'" '+(settings[key]?'checked':'')+'></label>').join(''))
+  $('#content').onchange=e=>{settings[e.target.name]=e.target.checked;prefs();render()}
+}
+$('#help').onclick=()=>modal('Nasıl oynanır?',`
+<h3>1 · Zar at</h3><p>Tek kişilik oyuna sen başlarsın. Online masada ilk oyuncu rastgele seçilir. Çift zar dört hamle verir.</p>
+<h3>2 · Pullarını ilerlet</h3><p>Bir pula, ardından işaretli hedefe dokun veya pulu sürükle. 24’ten 1’e doğru oyna. Mümkünse iki zarı da kullan. Yalnız biri oynanabiliyorsa büyük zar önceliklidir.</p>
+<h3>3 · Kapı al ve kır</h3><p>İki veya daha fazla rakip pulunun üzerine gidemezsin. Tek pulu kırarsın. Kırık pulun varsa önce onu oyuna sok.</p>
+<h3>4 · Pulları topla</h3><p>Tüm pulların 1–6 arasındayken bir pul seç ve sağ kenardaki altın hedefe dokun. 15 pulu ilk toplayan 1 puan alır. Rakip hiç toplamamışsa mars olur ve 2 puan kazanırsın.</p>`)
+$('#history').onclick=()=>modal('Hamleler',g.history.length?g.history.map(t=>'<div class="record"><b>'+(t.side===g.me?'Sen':g.mode==='bot'?'Atlas':'Rakip')+'</b><span>'+t.dice.join(' · ')+'</span><span>'+(t.steps.map(step=>notation(step,t.side)).join('<br>')||'Pas')+'</span></div>').join(''):'<p>Henüz tamamlanan bir hamle yok.</p>')
+$('.controls').onclick=async e=>{
+  const type=e.target.closest('button')?.dataset.action
+  if(!type)return
+  if(type==='copy'){
+    const link=$('#link')
+    link.select()
+    try{await navigator.clipboard.writeText(link.value);notice('Davet linki kopyalandı.')}
+    catch{notice('Seçili bağlantıyı kopyala.')}
+    return
+  }
+  if(type==='hint'){busy=true;render()}
+  send(type)
+}
+connect()

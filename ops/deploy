@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd /opt/tavla/repo
+exec 9>/opt/tavla/deploy.lock
+flock -w 600 9
+git fetch --quiet origin main
+rev=$(git rev-parse origin/main)
+[[ ${SSH_ORIGINAL_COMMAND:-} =~ ^[0-9a-f]{40}$ ]] || exit 2
+if [[ $rev != "$SSH_ORIGINAL_COMMAND" ]]; then echo "Superseded by newer revision"; exit 0; fi
+git checkout --detach -q "$rev"
+docker build -t "tavla:$rev" .
+docker run --rm --init --read-only --network none --tmpfs /tmp:mode=1777,size=16m "tavla:$rev" node --test
+previous=$(docker inspect -f '{{.Config.Image}}' tavla-web 2>/dev/null || true)
+start() {
+    docker run -d --name tavla-web --init --restart unless-stopped --read-only --cap-drop ALL \
+      --security-opt no-new-privileges --pids-limit 80 --memory 400m --cpus 0.8 \
+      --log-opt max-size=5m --log-opt max-file=2 --tmpfs /tmp:mode=1777,size=32m \
+      -v /opt/tavla/data:/data:rw -p 127.0.0.1:18480:3000 \
+      -e ORIGIN=https://tavla.ozankaya.net -e SAVE=/data/games.json -e REVISION="${1#tavla:}" "$1"
+}
+if [[ -n "$previous" ]]; then docker stop tavla-web && docker rm tavla-web; fi
+if start "tavla:$rev"; then
+  for i in {1..30}; do
+    if curl -fsS --max-time 2 http://127.0.0.1:18480/healthz 2>/dev/null | grep -q "$rev"; then
+      if [[ -n "$previous" && "$previous" != "tavla:$rev" ]]; then docker image rm "$previous" || true; fi
+      echo "Published $rev"
+      exit 0
+    fi
+    sleep 1
+  done
+fi
+docker logs --tail 20 tavla-web || true
+docker stop tavla-web && docker rm tavla-web || true
+if [[ -n "$previous" ]]; then start "$previous"; fi
+exit 1

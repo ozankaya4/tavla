@@ -1,0 +1,37 @@
+name: Test and deploy
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --omit=dev --ignore-scripts
+      - run: node --check public/app.js && node --check public/board.js && npm test
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency: tavla-production
+    steps:
+      - name: Publish tested main revision
+        env:
+          DEPLOY_KEY: ${{ secrets.TAVLA_DEPLOY_KEY }}
+          HOST_KEY: ${{ secrets.TAVLA_HOST_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          umask 077
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/tavla
+          printf '%s\n' "$HOST_KEY" > ~/.ssh/known_hosts
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -i ~/.ssh/tavla ubuntu@tavla.ozankaya.net "$GITHUB_SHA"
+      - name: Check public endpoint
+        run: curl -fsS --retry 5 https://tavla.ozankaya.net/healthz | grep -q '"status":"ok"'
