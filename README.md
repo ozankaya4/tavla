@@ -8,7 +8,7 @@ Bir pula ve hedefine dokun veya pulu sürükle. Hamleni onaylayana kadar geri al
 
 - **Kurallar** sekmesinden klasik ve modern tavlayı örneklerle inceleyebilirsin. İki açıklama arasında geçiş yapmak masanın kurallarını değiştirmez.
 - Ayarlar’daki üç otomatik oyun seçeneği birbirinden bağımsızdır. Başlangıçta kapalıdır ve tercihlerin bu tarayıcıda saklanır.
-  - **Otomatik zar** sıran geldiğinde zarları atar. Vido hakkın varsa teklif verebilmen için 2,4 saniye bekler.
+  - **Otomatik zar** sıran geldikten 180 ms sonra zarları atar. Vido hakkın varsa teklif verebilmen için 1,5 saniye bekler.
   - **Zorunlu hamleleri otomatik oyna** tek yasal adımı oynar. Bütün yollar aynı konuma çıkıyorsa hamleyi tamamlar. Geri aldığında yeni bir hamle yapmanı bekler.
   - **Otomatik hamle onayı** son oynanabilir hamleyle sırayı rakibe geçirir. Hiç hamlen yoksa kısa bir **Pas** bildirimiyle otomatik geçersin.
 - Kırılan pullar orta çubuğa taşınır. Cihazında hareket azaltma açıksa kırık pulun yeri kısa süre vurgulanır.

@@ -74,7 +74,8 @@ test('Pass depends only on auto-confirm, both after rolling and on a closed boar
   ]) {
     assert.equal(automaticAction(g, { autoRoll: true, autoForced: true }), null)
     const pass = automaticAction(g, { autoConfirm: true })
-    assert.equal(pass.type, 'finish')
+    assert.deepEqual(pass, { type: 'finish', delay: 460 })
+    if (g.closed) assert.equal(automaticAction({ ...g, canDouble: true }, { autoConfirm: true }).delay, 2400)
     const next = preview(g, pass)
     assert.equal(next.turn, 1)
     assert.deepEqual(next.history[0].steps, [])
@@ -86,9 +87,8 @@ test('Auto-roll waits for the player’s turn and leaves time to offer the cube'
   const g = position({ 4: 1, 3: 1, 20: -15 }, [])
   const settings = { autoRoll: true }
   assert.equal(automaticAction(g, {}), null)
-  const roll = automaticAction(g, settings)
-  assert.equal(roll.type, 'roll')
-  assert.ok(automaticAction({ ...g, canDouble: true }, settings).delay > roll.delay)
+  assert.deepEqual(automaticAction(g, settings), { type: 'roll', delay: 180 })
+  assert.deepEqual(automaticAction({ ...g, canDouble: true }, settings), { type: 'roll', delay: 1500 })
   for (const change of [
     { mode: 'lobby' },
     { turn: 1 },

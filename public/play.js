@@ -99,9 +99,8 @@ export function automaticAction(g, settings, holdForced = false) {
   if (!g || !['online', 'bot'].includes(g.mode) || g.won !== null || g.offer != null || g.error) return null
   if (!g.opening && g.turn !== g.me) return null
   // Leave time to offer the cube even when passing a completely closed board.
-  const delay = g.canDouble ? 2400 : 460
-  if (mustPass(g)) return settings.autoConfirm ? { type: 'finish', delay } : null
-  if (!g.dice.length) return settings.autoRoll ? { type: 'roll', delay } : null
+  if (mustPass(g)) return settings.autoConfirm ? { type: 'finish', delay: g.canDouble ? 2400 : 460 } : null
+  if (!g.dice.length) return settings.autoRoll ? { type: 'roll', delay: g.canDouble ? 1500 : 180 } : null
   if (!settings.autoForced || holdForced) return null
   const step = forcedMove(g)
   return step ? { type: 'move', data: step, delay: g.moves.length ? 400 : 580 } : null
