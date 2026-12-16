@@ -460,3 +460,33 @@
     0 0 1.2cqw 0.25cqw #ff993dbe,
     inset 0 0 1.1cqw #ffba50;
 }
+#pass {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 9;
+  pointer-events: none;
+  display: grid;
+  text-align: center;
+  gap: 0.12em;
+  min-width: 6.5em;
+  border: 1px solid #ffdf9c99;
+  border-radius: 1em;
+  padding: 0.6em 1.35em 0.8em;
+  background: linear-gradient(155deg, #30291f, #15191a 75%);
+  box-shadow:
+    0 0.4em 1.5em #0008,
+    inset 0 1px 0 #ffdb8a25;
+  font-size: clamp(13px, 2cqw, 20px);
+}
+#pass small {
+  color: #e5dace;
+  font-size: 0.84em;
+}
+#pass strong {
+  color: #ffd896;
+  font:
+    2.2em/1 SerifLogo,
+    serif;
+}

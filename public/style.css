@@ -921,6 +921,18 @@ input[type='text'] {
   color: var(--muted);
   max-width: 250px;
 }
+@media (max-height: 780px) {
+  #game-dialog:has(label) {
+    --pad: 20px;
+    max-height: 94svh;
+  }
+  #game-dialog label {
+    padding: 10px 0;
+  }
+  #game-dialog:has(label) h2 {
+    margin-bottom: 12px;
+  }
+}
 .modernSetting input {
   flex: none;
 }

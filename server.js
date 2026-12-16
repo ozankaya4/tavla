@@ -12,16 +12,15 @@ import {
   win,
   throwDice,
   closedOut,
-  advance,
+  playStep,
+  finishTurn,
   options,
   resolveMove,
-  count,
-  relative,
-  sign,
 } from './rules.js'
 import { choose, cubeAdvice } from './bot.js'
 
 const files = new Map(readdirSync('public').map((f) => ['/' + f, readFileSync('public/' + f)]))
+files.set('/rules.js', readFileSync('rules.js'))
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
@@ -114,40 +113,38 @@ function send(ws, data) {
 function legal(g) {
   return g.won === null ? options(g.board, g.turn, g.left) : []
 }
+function sendState(g, me, completedMove, resync = false) {
+  const socket = sockets.get(g.keys[me])
+  if (!socket) return
+  const { keys, away, moves, plan, ...state } = g
+  send(socket, {
+    ...state,
+    completedMove,
+    resync,
+    canDouble: canDouble(g, me),
+    closed: closedOut(g.board, g.turn),
+    me,
+    away: away[1 - me] || 0,
+    options: me === g.turn ? legal(g) : [],
+    moves: moves.map((x) => x.step),
+  })
+}
 function publish(g, completedMove) {
   g.rev++
   g.time = Date.now()
   dirty = true
-  const { keys, away, moves, plan, ...state } = g
-  const options = legal(g)
-  keys.forEach((key, me) =>
-    send(sockets.get(key), {
-      ...state,
-      completedMove,
-      canDouble: canDouble(g, me),
-      closed: closedOut(g.board, g.turn),
-      me,
-      away: away[1 - me] || 0,
-      options: me === g.turn ? options : [],
-      moves: moves.map((x) => x.step),
-    }),
-  )
-  if (botNeeded(g) && !bots.has(g) && sockets.has(keys[0])) runBot(g)
+  g.keys.forEach((key, me) => sendState(g, me, completedMove))
+  if (botNeeded(g) && !bots.has(g) && sockets.has(g.keys[0])) runBot(g)
 }
 function move(g, step, continued = false) {
-  const hit = step.to !== relative(0, g.turn) && g.board[step.to] === -sign(g.turn)
-  g.moves.push({ step: hit ? { ...step, hit } : step, board: g.board, continued })
-  g.board = advance(g.board, g.turn, step)
-  g.left.splice(g.left.indexOf(step.die), 1)
+  const board = g.board
+  g.moves.push({ step: playStep(g, step), board, continued })
 }
 function finish(g) {
-  g.history.unshift({ side: g.turn, dice: g.dice.slice(0, 2), steps: g.moves.map((x) => x.step) })
-  g.history.length = Math.min(g.history.length, 200)
-  if (!count(g.board, g.turn)) win(g, g.turn)
-  else g.turn = 1 - g.turn
-  g.moves = []
-  g.dice = []
-  g.left = []
+  finishTurn(
+    g,
+    g.moves.map((x) => x.step),
+  )
 }
 function botNeeded(g) {
   return (
@@ -162,7 +159,7 @@ async function runBot(g) {
   bots.add(g)
   const active = () => games.has(g) && botNeeded(g)
   try {
-    await delay(500)
+    await delay(750)
     if (!active()) return
     if (g.offer === 0) {
       const { take } = await cubeAdvice(g)
@@ -189,7 +186,7 @@ async function runBot(g) {
     publish(g)
     const [result] = await Promise.all([
       g.plan ? { path: g.plan.slice() } : choose(g.board, 1, g.left, g.level, g),
-      delay(830),
+      delay(1100),
     ])
     g.plan = result.path.slice()
     for (const step of result.path) {
@@ -197,7 +194,7 @@ async function runBot(g) {
       move(g, step)
       g.plan.shift()
       publish(g)
-      await delay(480)
+      await delay(820)
     }
     if (!result.path.length) await delay(600)
     if (active()) {
@@ -344,7 +341,12 @@ wss.on('connection', (ws) => {
       publish(g)
       return
     }
+    const g = sessions.get(ws.key)
+    const before = g?.rev
     act(ws, msg)
+    // A client may have drawn a move before learning of an intervening update.
+    if (msg.preview === true && g && g.rev === before && sessions.get(ws.key) === g)
+      sendState(g, g.keys.indexOf(ws.key), undefined, true)
   })
   ws.on('close', () => {
     const key = ws.key

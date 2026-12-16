@@ -1,3 +1,4 @@
+import { preview, confirmed } from '../public/play.js'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import assert from 'node:assert/strict'
@@ -225,5 +226,45 @@ test(
         assert.equal(g.board[0], -2)
       }
     }
+  },
+)
+
+test(
+  'Consecutive predicted moves and undo match the server before the first reply',
+  { timeout: 5000 },
+  async (t) => {
+    const client = await launch(t)
+    const a = await client()
+    a.send('roll', { rev: a.g.rev })
+    const start = await a.next()
+    function submit(g, type, data = {}, previous) {
+      const msg = { type, ...data, rev: g.rev, preview: true }
+      const result = preview(g, msg, previous)
+      assert.ok(result)
+      a.send(type, msg)
+      return result
+    }
+    const one = submit(start, 'move', start.options[0])
+    const two = submit(one, 'move', one.options[0])
+    const back = submit(two, 'undo', {}, one)
+    for (const expected of [one, two, back]) {
+      const state = await a.next()
+      assert.ok(confirmed(expected, state))
+      assert.deepEqual(state.options, expected.options)
+    }
+    // A stale gesture cannot change the position. The server sends a fresh snapshot.
+    a.send('move', { ...start.options[0], rev: start.rev, preview: true })
+    const corrected = await a.next()
+    assert.equal(corrected.resync, true)
+    assert.equal(corrected.rev, back.rev)
+    assert.deepEqual(corrected.board, back.board)
+    let g = corrected
+    while (g.options.length) {
+      const expected = submit(g, 'move', { ...g.options[0], autoConfirm: true })
+      g = await a.next()
+      assert.ok(confirmed(expected, g))
+    }
+    assert.equal(g.turn, 1)
+    assert.ok(g.completedMove.length)
   },
 )

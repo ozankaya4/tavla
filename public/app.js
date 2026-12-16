@@ -1,4 +1,5 @@
 import { renderBoard, hint } from './board.js'
+import { preview, confirmed, automaticAction, distinctRoutes, mustPass } from './play.js'
 const $ = (s) => document.querySelector(s)
 const icon = (name) => '<svg aria-hidden="true"><use href="/icons.svg#' + name + '"/></svg>'
 document.querySelectorAll('[data-i]').forEach((el) => (el.outerHTML = icon(el.dataset.i)))
@@ -6,6 +7,8 @@ const levels = ['Başlangıç', 'Kolay', 'Orta', 'Zor', 'Usta']
 const settings = {
   modern: false,
   autoConfirm: false,
+  autoForced: false,
+  autoRoll: false,
   sound: true,
   numbers: true,
   markers: true,
@@ -51,11 +54,83 @@ function click(roll = false) {
     o.stop(t + 0.063)
   }
 }
+const pending = new Map()
+const undo = []
+let actionTimer,
+  holdForced = false
+function scheduleAction() {
+  clearTimeout(actionTimer)
+  if (ws?.readyState !== 1 || dialog.open || guide.open || busy) return
+  const action = automaticAction(g, settings, holdForced)
+  if (!action) return
+  const state = g
+  actionTimer = setTimeout(() => {
+    if (g !== state || dialog.open || guide.open || ws?.readyState !== 1) return
+    send(action.type, action.data)
+  }, action.delay)
+}
+
 function send(type, data = {}) {
   if (ws?.readyState !== 1) return notice('Bağlantı kuruluyor…')
   if (type === 'routes') return pickRoute(data)
+  clearTimeout(actionTimer)
   if (type === 'move') data = { ...data, autoConfirm: settings.autoConfirm }
-  ws.send(JSON.stringify({ type, rev: g?.rev, modern: settings.modern, level: settings.level, ...data }))
+  const msg = { type, rev: g?.rev, modern: settings.modern, level: settings.level, ...data }
+  const next = type === 'hello' ? null : preview(g, msg, undo.at(-1))
+  if (next) msg.preview = true
+  ws.send(JSON.stringify(msg))
+  if (type === 'undo') holdForced = true
+  if (type === 'move') holdForced = false
+  if (!next) return
+  if (type === 'move') undo.push(g)
+  if (type === 'undo') undo.pop()
+  if (!next.dice.length) undo.length = 0
+  pending.set(next.rev, next)
+  applyState(next)
+}
+
+function flashPass(passer) {
+  const el = $('#pass')
+  el.querySelector('small').textContent = passer === g.me ? 'Sen' : g.mode === 'bot' ? 'Atlas' : 'Rakip'
+  el.hidden = false
+  el.getAnimations().forEach((a) => a.cancel())
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const frames = still
+    ? [{ opacity: 1 }, { opacity: 1 }]
+    : [
+        { opacity: 0, transform: 'translate(-50%,-32%) scale(.84)' },
+        { opacity: 1, transform: 'translate(-50%,-50%) scale(1.05)', offset: 0.16 },
+        { opacity: 1, transform: 'translate(-50%,-50%)', offset: 0.28 },
+        { opacity: 1, transform: 'translate(-50%,-50%)', offset: 0.73 },
+        { opacity: 0, transform: 'translate(-50%,-78%) scale(.94)' },
+      ]
+  const effect = el.animate(frames, { duration: 850, easing: 'ease-out' })
+  effect.onfinish = () => (el.hidden = true)
+}
+
+function applyState(data, reset = false) {
+  const rolling = !reset && !!data.dice.length && !!g && !g.dice.length
+  const moving =
+    !reset && (data.completedMove?.length || (g && Math.max(0, data.moves.length - g.moves.length)))
+  const pass =
+    !reset &&
+    g &&
+    g.turn !== data.turn &&
+    data.history[0]?.side === g.turn &&
+    data.history[0].steps.length === 0
+  if (dialog.open && dialog.querySelector('.route')) dialog.close()
+  if (rolling || moving) click(rolling)
+  if (rolling || data.turn !== g?.turn || !data.dice.length) holdForced = false
+  g = data
+  busy = false
+  if (g.mode === 'bot' && settings.level !== g.level) {
+    settings.level = g.level
+    prefs()
+  }
+  render(rolling, moving)
+  if (pass) flashPass(1 - g.turn)
+  else if (!data.history.length) $('#pass').hidden = true
+  scheduleAction()
 }
 function openInvite() {
   const code = invite
@@ -70,6 +145,7 @@ addEventListener('hashchange', () => {
 function connect() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/play')
   ws.onopen = () => send('hello', { key: sessionStorage.tavlaKey, online: !!invite })
+  let firstState = true
   ws.onmessage = (e) => {
     const data = JSON.parse(e.data)
     if (data.key) {
@@ -80,23 +156,26 @@ function connect() {
     busy = false
     if (data.notice) {
       notice(data.notice)
-      return render()
+      render()
+      return scheduleAction()
     }
     if (data.hint) {
       render()
       hint(data.hint)
+      scheduleAction()
       return notice('Öneri · ' + notation(data.hint, g.me))
     }
-    const rolling = !!data.dice.length && !!g && !g.dice.length
-    const moving = data.completedMove?.length || (g && Math.max(0, data.moves.length - g.moves.length))
-    if (dialog.open && dialog.querySelector('.route')) dialog.close()
-    if (rolling || moving) click(rolling)
-    g = data
-    if (g.mode === 'bot' && settings.level !== g.level) {
-      settings.level = g.level
-      prefs()
+    // WebSocket updates arrive in order. Keep a later local gesture on
+    // screen when an earlier one is acknowledged, without replaying its effects.
+    if (confirmed(pending.get(data.rev), data)) {
+      pending.delete(data.rev)
+      return
     }
-    render(rolling, moving)
+    const reset = firstState || data.resync || pending.size > 0
+    pending.clear()
+    undo.length = 0
+    applyState(data, reset)
+    firstState = false
     if (invite) openInvite()
     else if (queuedMode) {
       const mode = queuedMode
@@ -105,6 +184,9 @@ function connect() {
     }
   }
   ws.onclose = () => {
+    clearTimeout(actionTimer)
+    pending.clear()
+    undo.length = 0
     notice('Yeniden bağlanılıyor…')
     setTimeout(connect, 1300)
   }
@@ -119,6 +201,8 @@ function notation(step, side) {
   )
 }
 function pickRoute(routes) {
+  routes = distinctRoutes(g, routes)
+  if (routes.length === 1) return send('move', routes[0])
   const point = (n) => (g.me ? 25 - n : n)
   const buttons = routes.map((option, i) => {
     const path = option.path || [option]
@@ -260,23 +344,34 @@ function render(rolling = false, moving = false) {
     const title = my ? 'Sıra sende' : solo ? 'Atlas düşünüyor' : 'Sıra rakipte'
     const bar = g.board[g.me ? 0 : 25]
     const exit = g.options.some((m) => m.to === (g.me ? 25 : 0))
-    const tip = g.closed
-      ? 'Altı kapı da kapalı.'
-      : !my
-        ? rolled
-          ? 'Zarlar · ' + g.dice.join('  –  ')
-          : 'Zar atılması bekleniyor.'
-        : !rolled
-          ? g.history.length
-            ? 'Devam etmek için zar at.'
-            : 'Başlamak için zar at.'
-          : done
-            ? g.moves.length
-              ? 'Hamleni onayla veya geri al.'
-              : 'Oynayabileceğin hamle yok.'
-            : (bar ? 'Önce kırık pulu gir.' : exit ? 'Sağ kenara topla' : 'Kalan zarlar') +
-              ' · ' +
-              g.left.join('  –  ')
+    const autoPass = mustPass(g) && settings.autoConfirm
+    const autoRoll = my && !rolled && settings.autoRoll && !g.closed
+    const tip =
+      g.canDouble && (autoPass || autoRoll)
+        ? autoPass
+          ? 'Vido çekmezsen pas geçilecek.'
+          : 'Vido çekmezsen zarlar atılacak.'
+        : autoPass
+          ? 'Hamle yok. Otomatik pas.'
+          : autoRoll
+            ? 'Zarların atılıyor…'
+            : g.closed
+              ? 'Altı kapı da kapalı.'
+              : !my
+                ? rolled
+                  ? 'Zarlar · ' + g.dice.join('  –  ')
+                  : 'Zar atılması bekleniyor.'
+                : !rolled
+                  ? g.history.length
+                    ? 'Devam etmek için zar at.'
+                    : 'Başlamak için zar at.'
+                  : done
+                    ? g.moves.length
+                      ? 'Hamleni onayla veya geri al.'
+                      : 'Oynayabileceğin hamle yok.'
+                    : (bar ? 'Önce kırık pulu gir.' : exit ? 'Sağ kenara topla' : 'Kalan zarlar') +
+                      ' · ' +
+                      g.left.join('  –  ')
     html =
       '<h2><span class="dot ' +
       (my ? '' : 'wait') +
@@ -360,8 +455,14 @@ $('#settings').onclick = () => {
       '</small></span><input type="checkbox" name="modern" ' +
       (settings.modern ? 'checked' : '') +
       '></label>' +
-      '<label class="modernSetting"><span>Otomatik hamle onayı<small>Son oynanabilir hamleni yaptığında sıra rakibe geçer. Bu hamleyi geri alamazsın.</small></span><input type="checkbox" name="autoConfirm" ' +
+      '<label class="modernSetting"><span>Otomatik hamle onayı<small>Son hamleden sonra sıra rakibe geçer. Hamlen yoksa otomatik pas geçersin.</small></span><input type="checkbox" name="autoConfirm" ' +
       (settings.autoConfirm ? 'checked' : '') +
+      '></label>' +
+      '<label class="modernSetting"><span>Zorunlu hamleleri otomatik oyna<small>Yalnızca tek seçenek varsa veya tüm yollar aynı konuma çıkıyorsa oynar.</small></span><input type="checkbox" name="autoForced" ' +
+      (settings.autoForced ? 'checked' : '') +
+      '></label>' +
+      '<label class="modernSetting"><span>Otomatik zar<small>Sıra sana geldiğinde zar atılır. Vido hakkın varsa kısa bir süre bekler.</small></span><input type="checkbox" name="autoRoll" ' +
+      (settings.autoRoll ? 'checked' : '') +
       '></label>' +
       [
         ['numbers', 'Kapı numaraları'],
@@ -401,12 +502,14 @@ $('#settings').onclick = () => {
       } else apply()
       return
     }
+    if (e.target.name === 'autoForced') holdForced = false
     settings[e.target.name] = e.target.checked
     prefs()
     render()
   }
 }
 const guide = $('#guide')
+for (const panel of [guide, dialog]) panel.addEventListener('close', scheduleAction)
 const ruleTabs = [...guide.querySelectorAll('[role="tab"]')]
 for (const container of guide.querySelectorAll('.movement')) {
   container.append($('#movement-rules').content.cloneNode(true))

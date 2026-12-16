@@ -101,7 +101,6 @@ function paint() {
 // A turn can finish or the next die can be played before a captured checker
 // lands. Keep the flights outside the replaceable checker layer.
 const flights = new Set()
-const stepTime = 195
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 function syncBar() {
   for (const bar of [0, 25]) {
@@ -177,6 +176,7 @@ function animateHit(step, index, delay, bar, dark) {
 
 function animateMove(path, dragged) {
   const last = path.at(-1)
+  const stepTime = game.mode === 'bot' && last.from < last.to ? 320 : 160
   const to = rel(last.to)
   const darkVictim = last.from > last.to
   const bar = rel(darkVictim ? 0 : 25)
@@ -237,7 +237,9 @@ spots.onpointerup = (e) => {
   const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('.target')
   if (target) {
     drop = dragStep(d.p, +target.dataset.p)
+    const before = game
     select(+target.dataset.p)
+    if (game !== before) return
   }
   paint()
 }

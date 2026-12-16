@@ -204,3 +204,21 @@ export function answerCube(g, side, take) {
   }
   return true
 }
+
+// Shared by the authoritative game and the immediate local board preview.
+export function playStep(g, step) {
+  const hit = step.to !== relative(0, g.turn) && g.board[step.to] === -sign(g.turn)
+  g.board = advance(g.board, g.turn, step)
+  g.left.splice(g.left.indexOf(step.die), 1)
+  return hit ? { ...step, hit } : step
+}
+
+export function finishTurn(g, steps) {
+  g.history.unshift({ side: g.turn, dice: g.dice.slice(0, 2), steps })
+  g.history.length = Math.min(g.history.length, 200)
+  if (!count(g.board, g.turn)) win(g, g.turn)
+  else g.turn = 1 - g.turn
+  g.moves = []
+  g.dice = []
+  g.left = []
+}
