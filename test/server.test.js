@@ -121,8 +121,10 @@ test(
     current = await action(other, 'drop')
     assert.equal(current.won, current.me)
     assert.equal(current.score[current.me], 2)
+    // Both clients may have clicked before either saw the other player's vote.
+    const resultRevision = current.rev
     await action(player, 'again')
-    current = await action(other, 'again')
+    current = await action(other, 'again', { rev: resultRevision })
     assert.ok(current.opening)
     assert.equal(current.cube, 1)
   },

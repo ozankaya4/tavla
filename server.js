@@ -257,12 +257,22 @@ function act(ws, msg) {
     }
     return publish(create(key, type, levelOf(level), modern))
   }
-  if (!g || msg.rev !== g.rev) return
+  if (!g) return
   const side = g.keys.indexOf(key)
+  // Two rematch votes on the same result commute. Never relax the revision
+  // check for gameplay or for a vote from a previous hand.
+  const simultaneousVote =
+    type === 'again' &&
+    g.won !== null &&
+    msg.rev === g.rev - 1 &&
+    g.again.length === 1 &&
+    g.again[0] === 1 - side
+  if (msg.rev !== g.rev && !simultaneousVote) return
   if (type === 'level' && g.mode === 'bot' && g.turn === 0 && g.offer == null) g.level = levelOf(level)
   else if (type === 'retry' && g.error) g.error = false
   else if (type === 'again' && g.won !== null && g.keys.every(Boolean)) {
-    if (!g.again.includes(side)) g.again.push(side)
+    if (g.again.includes(side)) return
+    g.again.push(side)
     if (g.again.length === g.keys.length) nextHand(g)
   } else if (g.won !== null || !['bot', 'online'].includes(g.mode) || g.error) return
   else if (g.offer != null) {
