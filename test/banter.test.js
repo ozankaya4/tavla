@@ -25,7 +25,7 @@ test('Roll lines and silent rolls are independent of dice order, seat and mode',
     for (let b = 1; b <= a; b++) {
       const g = game()
       const joke = banter(g, { ...g, dice: roll(a, b) })
-      if ([11, 32, 62, 65].includes(10 * a + b)) assert.equal(joke, null)
+      if ([11, 32, 51, 62, 65].includes(10 * a + b)) assert.equal(joke, null)
       else {
         assert.ok(joke.text)
         titles.add(joke.title)
@@ -35,7 +35,7 @@ test('Roll lines and silent rolls are independent of dice order, seat and mode',
         assert.deepEqual(banter(online, { ...online, dice: roll(b, a) }), joke)
       }
     }
-  assert.equal(titles.size, 17)
+  assert.equal(titles.size, 16)
 })
 
 test('Signature lines survive repeats and doubles expanded to four moves', () => {
@@ -150,6 +150,7 @@ test('Silent rolls retain situational lines without ever producing empty banners
   for (const dice of [
     [1, 1],
     [3, 2],
+    [5, 1],
     [6, 2],
     [6, 5],
   ]) {
