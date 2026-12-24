@@ -19,20 +19,23 @@ function position(points, dice) {
   return g
 }
 
-test('Every roll has a line, independent of dice order, seat and mode', () => {
+test('Roll lines and silent rolls are independent of dice order, seat and mode', () => {
   const titles = new Set()
   for (let a = 1; a <= 6; a++)
     for (let b = 1; b <= a; b++) {
       const g = game()
       const joke = banter(g, { ...g, dice: roll(a, b) })
-      assert.ok(joke.text)
-      titles.add(joke.title)
+      if ([11, 32, 62, 65].includes(10 * a + b)) assert.equal(joke, null)
+      else {
+        assert.ok(joke.text)
+        titles.add(joke.title)
+      }
       for (const me of [0, 1]) {
         const online = { ...game('online'), me, turn: 1 }
         assert.deepEqual(banter(online, { ...online, dice: roll(b, a) }), joke)
       }
     }
-  assert.equal(titles.size, 21)
+  assert.equal(titles.size, 17)
 })
 
 test('Signature lines survive repeats and doubles expanded to four moves', () => {
@@ -123,7 +126,7 @@ test('Opening doors are mirrored for dark checkers', () => {
     const g = { ...game('online'), turn: side, me: side }
     const at = (p) => (side ? 25 - p : p)
     for (const [dice, p, pattern] of [
-      [[6, 4], 2, /Zeki Müren/],
+      [[6, 4], 2, /ZEKİ MÜREN DE BİZİ GÖRECEK Mİ/],
       [[1, 3], 5, /Tapuyu/],
     ]) {
       g.dice = dice
@@ -140,4 +143,20 @@ test('Opening doors are mirrored for dark checkers', () => {
       assert.match(banter(first, next).text, pattern)
     }
   }
+})
+
+test('Silent rolls retain situational lines without ever producing empty banners', () => {
+  const g = game()
+  for (const dice of [
+    [1, 1],
+    [3, 2],
+    [6, 2],
+    [6, 5],
+  ]) {
+    const last = { ...g, history: [{ side: 0, dice, steps: [] }] }
+    assert.match(banter(last, { ...last, dice: roll(...dice) }).text, /parasını/)
+  }
+  const last = { ...g, history: [{ side: 0, dice: [2, 2], steps: [] }] }
+  assert.equal(banter(last, { ...last, dice: roll(1, 1) }).text, 'Zar mı tutuyorum? Tutmadan nasıl atayım.')
+  assert.match(banter({ ...g, opening: true }, { ...g, dice: [6, 5] }).text, /Altıya/)
 })
