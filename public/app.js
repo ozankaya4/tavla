@@ -100,11 +100,11 @@ function flash(el, label, text, duration, done) {
   const frames = still
     ? [{ opacity: 1 }, { opacity: 1 }]
     : [
-        { opacity: 0, transform: 'translate(-50%,-32%) scale(.84)' },
-        { opacity: 1, transform: 'translate(-50%,-50%) scale(1.05)', offset: 0.16 },
-        { opacity: 1, transform: 'translate(-50%,-50%)', offset: 0.28 },
-        { opacity: 1, transform: 'translate(-50%,-50%)', offset: 0.73 },
-        { opacity: 0, transform: 'translate(-50%,-78%) scale(.94)' },
+        { opacity: 0, transform: 'scale(.84)' },
+        { opacity: 1, transform: 'scale(1.05)', offset: 0.16 },
+        { opacity: 1, transform: 'scale(1)', offset: 0.28 },
+        { opacity: 1, transform: 'scale(1)', offset: 0.73 },
+        { opacity: 0, transform: 'translateY(var(--lift)) scale(.94)' },
       ]
   const effect = el.animate(frames, { duration, easing: 'ease-out' })
   effect.onfinish = () => {

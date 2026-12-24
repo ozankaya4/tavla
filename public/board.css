@@ -1,4 +1,6 @@
 #board {
+  --dice-center: 74.4%;
+  --dice-clearance: 5.6cqw;
   position: relative;
   width: 100%;
   aspect-ratio: 1000/762;
@@ -294,7 +296,7 @@
 #dice {
   position: absolute;
   top: 50%;
-  left: 74.4%;
+  left: var(--dice-center);
   transform: translate(-50%, -50%);
   gap: 1.65cqw;
   z-index: 4;
@@ -463,9 +465,8 @@
 #banter,
 #pass {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
+  left: var(--dice-center);
+  translate: -50% 0;
   z-index: 9;
   pointer-events: none;
   display: grid;
@@ -493,7 +494,9 @@
 }
 
 #banter {
-  left: 25.6%;
+  bottom: calc(50% + var(--dice-clearance));
+  transform-origin: bottom center;
+  --lift: -1.5cqw;
   width: max-content;
   max-width: 41.6%;
   min-width: min(15em, 40%);
@@ -535,8 +538,14 @@
     Georgia,
     serif;
 }
-#banter:not([hidden]) + #pass {
-  left: 56.5%;
+/* Reveal the landing spots under a caption while aiming a move. */
+#board:has(.spot:nth-child(n + 19):not(.bottom, .entry):enabled:is(:hover, :focus-visible)) #banter {
+  filter: opacity(0.15);
+}
+#pass {
+  top: calc(50% + var(--dice-clearance));
+  transform-origin: top center;
+  --lift: 1.5cqw;
   padding-inline: 0.3em;
   min-width: 0;
   width: 16%;
