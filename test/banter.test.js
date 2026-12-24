@@ -105,3 +105,39 @@ test('Bar entry hit, double hit and one closed point each trigger their own line
   const stuck = position({ 25: 1, 23: -2, 6: 14 }, roll(2, 2))
   assert.match(banter(stuck, preview(stuck, { type: 'finish' })).text, /Konya/)
 })
+
+test('Special openings, repeated rolls and newly opened hands stay distinct', () => {
+  const g = game('online')
+  assert.match(banter({ ...g, opening: true }, { ...g, dice: [3, 6], turn: 1 }).text, /Altıya/)
+  assert.match(banter({ ...g, opening: true }, { ...g, dice: [5, 1] }).text, /Ustalar/)
+  assert.equal(banter(g, { ...g, dice: [5] }), null)
+  const last = { ...g, history: [{ side: 0, dice: [5, 4], steps: [] }] }
+  assert.match(banter(last, { ...last, dice: [4, 5] }).text, /parasını/)
+  assert.equal(banter(last, { ...last, dice: [4, 5], turn: 1 }), null)
+  assert.equal(banter({ ...last, won: 1 }, g), null)
+  assert.equal(banter(g, { ...g, mode: 'lobby' }), null)
+})
+
+test('Opening doors are mirrored for dark checkers', () => {
+  for (const side of [0, 1]) {
+    const g = { ...game('online'), turn: side, me: side }
+    const at = (p) => (side ? 25 - p : p)
+    for (const [dice, p, pattern] of [
+      [[6, 4], 2, /Zeki Müren/],
+      [[1, 3], 5, /Tapuyu/],
+    ]) {
+      g.dice = dice
+      g.left = dice.slice()
+      g.options = options(g.board, side, g.left)
+      const first = preview(g, { type: 'move', from: at(p + dice[0]), to: at(p), die: dice[0] })
+      const next = preview(first, {
+        type: 'move',
+        from: at(p + dice[1]),
+        to: at(p),
+        die: dice[1],
+        autoConfirm: true,
+      })
+      assert.match(banter(first, next).text, pattern)
+    }
+  }
+})
