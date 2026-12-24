@@ -22,6 +22,14 @@ Bir pula ve hedefine dokun veya pulu sürükle. Hamleni onaylayana kadar geri al
 - Zor ve Usta seviyelerinde ayrı bir süreçte [GNU Backgammon](https://www.gnu.org/software/gnubg/) çalışır. Zor 0-ply, Usta 2-ply ayarında gürültüsüz analizin ilk önerisini oynar. Tek bir yasal sonuç veya doğrudan galibiyet varsa motor çağrılmaz. Motor hatasında zorluk düşmez, yeniden deneme sunulur.
 - Oyuna aynı sekmeden tekrar bağlanılabilir. Çevrimiçi rakip 60 saniye içinde dönmezse bağlı oyuncu kazanır.
 
+## Tavla geyikleri
+
+**Ayarlar → Tavla geyikleri** başlangıçta açıktır. Kapatırsan Pas bildirimi görünmeye devam eder. Tercih yalnızca kendi tarayıcında geçerlidir.
+
+21 zar kombinasyonunun her birine ayrı replikler eşlik eder. Oyun ayrıca kırıkları, kaçışları, kapıları, pul toplamayı, vido tekliflerini ve marsı yorumlar. Örneğin rakibin kırığı varken altıncı kapıyı da kapatırsan “Okullar tatil!” çıkar. Hızlı oyunda öncelik özel repliklerdedir. Animasyonlar hamleleri veya zarları bekletmez.
+
+Bazı sözler masalarda kullanılan ifadelerden uyarlandı, bazıları bu oyun için yazıldı. Zar adları ve esprilerin kullanıldığı durumlar için [Ekşi Sözlük’teki tavla terimlerinden](https://eksisozluk.com/tavla-terimleri--127244?p=6), [oyuncu örneklerinden](https://eksisozluk.com/entry/47187781), [Uludağ Sözlük’teki tekerlemelerden](https://www.uludagsozluk.com/k/tavla-zarlar%C4%B1-ve-tekerlemeleri/) ve [Ekşi Şeyler’deki zar adlarından](https://eksiseyler.com/tavla-oyunu-sirasinda-gelen-zarlarin-farsca-telaffuzlari) yararlanıldı.
+
 ## Çalıştırma
 
 Tüm seviyeler için Docker ile başlat.

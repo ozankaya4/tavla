@@ -460,6 +460,7 @@
     0 0 1.2cqw 0.25cqw #ff993dbe,
     inset 0 0 1.1cqw #ffba50;
 }
+#banter,
 #pass {
   position: absolute;
   left: 50%;
@@ -489,4 +490,71 @@
   font:
     2.2em/1 SerifLogo,
     serif;
+}
+
+#banter {
+  left: 25.6%;
+  width: max-content;
+  max-width: 41.6%;
+  min-width: min(15em, 40%);
+  gap: 0.35em;
+  padding: 0.7em 1em 0.85em;
+  border-radius: 0.85em;
+  background:
+    radial-gradient(ellipse at top, #68461e52, transparent 85%), linear-gradient(155deg, #28231e, #10171b 88%);
+  font-size: clamp(11px, 1.8cqw, 19px);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+#banter small {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.6em;
+  color: #ebc688;
+  font-size: 0.84em;
+  letter-spacing: 0.1em;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+#banter small::before,
+#banter small::after {
+  content: '';
+  width: 2.2em;
+  min-width: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #e9b86cbd);
+}
+#banter small::after {
+  transform: rotate(180deg);
+}
+#banter strong {
+  color: #ffe1a8;
+  font:
+    1.42em/1.15 SerifLogo,
+    Georgia,
+    serif;
+}
+#banter:not([hidden]) + #pass {
+  left: 56.5%;
+  padding-inline: 0.3em;
+  min-width: 0;
+  width: 16%;
+  font-size: clamp(10px, 1.85cqw, 18px);
+}
+@container (max-width: 580px) {
+  #banter {
+    padding: 0.55em 0.6em 0.65em;
+  }
+  #banter strong {
+    font-size: 1.24em;
+  }
+  #banter small {
+    letter-spacing: 0.05em;
+    gap: 0.35em;
+  }
+  #banter small::before,
+  #banter small::after {
+    width: 1.15em;
+  }
 }

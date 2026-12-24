@@ -1,4 +1,5 @@
 import { renderBoard, hint } from './board.js'
+import { banter } from './banter.js'
 import { preview, confirmed, automaticAction, distinctRoutes, mustPass, notation } from './play.js'
 const $ = (s) => document.querySelector(s)
 const icon = (name) => '<svg aria-hidden="true"><use href="/icons.svg#' + name + '"/></svg>'
@@ -10,6 +11,7 @@ const settings = {
   autoForced: false,
   autoRoll: false,
   sound: true,
+  jokes: true,
   numbers: true,
   markers: true,
   level: 3,
@@ -89,9 +91,9 @@ function send(type, data = {}) {
   applyState(next)
 }
 
-function flashPass(passer) {
-  const el = $('#pass')
-  el.querySelector('small').textContent = passer === g.me ? 'Sen' : g.mode === 'bot' ? 'Atlas' : 'Rakip'
+function flash(el, label, text, duration, done) {
+  el.querySelector('small').textContent = label
+  el.querySelector('strong').textContent = text
   el.hidden = false
   el.getAnimations().forEach((a) => a.cancel())
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -104,11 +106,47 @@ function flashPass(passer) {
         { opacity: 1, transform: 'translate(-50%,-50%)', offset: 0.73 },
         { opacity: 0, transform: 'translate(-50%,-78%) scale(.94)' },
       ]
-  const effect = el.animate(frames, { duration: 850, easing: 'ease-out' })
-  effect.onfinish = () => (el.hidden = true)
+  const effect = el.animate(frames, { duration, easing: 'ease-out' })
+  effect.onfinish = () => {
+    el.hidden = true
+    done?.()
+  }
+  return effect
+}
+
+const banner = $('#banter')
+let currentLine, nextLine
+function clearBanter() {
+  currentLine?.effect.cancel()
+  currentLine = nextLine = null
+  banner.hidden = true
+}
+
+function showBanter(line) {
+  // Protect the signature lines during auto-play. Never build a backlog
+  // of comments about old rolls or delay the game to finish a message.
+  if (currentLine?.important || (!line.important && currentLine?.effect.currentTime < 900)) {
+    if (line.important && nextLine?.important) {
+      const waiting = nextLine
+      clearBanter()
+      showBanter(waiting)
+    }
+    if (line.important || (!nextLine?.important && (g.won !== null || !g.dice.length))) nextLine = line
+    return
+  }
+  nextLine = null
+  const duration = 1300 + line.text.length * 37
+  const effect = flash(banner, line.title, line.text, duration, () => {
+    const queued = nextLine
+    currentLine = nextLine = null
+    if (queued) showBanter(queued)
+  })
+  currentLine = { effect, important: line.important }
 }
 
 function applyState(data, reset = false) {
+  if (reset || data.mode !== g?.mode || (!data.history.length && !data.dice.length)) clearBanter()
+  const line = settings.jokes && !reset && banter(g, data)
   const rolling = !reset && !!data.dice.length && !!g && !g.dice.length
   const moving =
     !reset && (data.completedMove?.length || (g && Math.max(0, data.moves.length - g.moves.length)))
@@ -128,8 +166,11 @@ function applyState(data, reset = false) {
     prefs()
   }
   render(rolling, moving)
-  if (pass) flashPass(1 - g.turn)
-  else if (!data.history.length) $('#pass').hidden = true
+  if (line) showBanter(line)
+  if (pass) {
+    const who = g.turn !== g.me ? 'Sen' : g.mode === 'bot' ? 'Atlas' : 'Rakip'
+    flash($('#pass'), who, 'Pas', 850)
+  } else if (!data.history.length) $('#pass').hidden = true
   scheduleAction()
 }
 function openInvite() {
@@ -455,6 +496,7 @@ $('#settings').onclick = () => {
       [
         ['numbers', 'Kapı numaraları'],
         ['markers', 'Oynanabilir pulları göster'],
+        ['jokes', 'Tavla geyikleri'],
         ['sound', 'Oyun sesleri'],
       ]
         .map(
@@ -492,6 +534,7 @@ $('#settings').onclick = () => {
     }
     if (e.target.name === 'autoForced') holdForced = false
     settings[e.target.name] = e.target.checked
+    if (!settings.jokes) clearBanter()
     prefs()
     render()
   }
