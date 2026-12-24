@@ -26,7 +26,7 @@ Bir pula ve hedefine dokun veya pulu sürükle. Hamleni onaylayana kadar geri al
 
 **Ayarlar → Tavla geyikleri** başlangıçta açıktır. Kapatırsan Pas bildirimi görünmeye devam eder. Tercih yalnızca kendi tarayıcında geçerlidir.
 
-21 zar kombinasyonunun her birine ayrı replikler eşlik eder. Oyun ayrıca kırıkları, kaçışları, kapıları, pul toplamayı, vido tekliflerini ve marsı yorumlar. Örneğin rakibin kırığı varken altıncı kapıyı da kapatırsan “Okullar tatil!” çıkar. Hızlı oyunda öncelik özel repliklerdedir. Animasyonlar hamleleri veya zarları bekletmez.
+17 zar kombinasyonuna özel replikler var. 1-1, 3-2, 6-2 ve 6-5 yalnızca açılış veya zar tekrarı gibi özel durumlarda yorumlanır. Düşeşle ilk pulu kırdığında ikinci bir replik çıkar. Oyun ayrıca kırıkları, kaçışları, kapıları, pul toplamayı, vido tekliflerini ve marsı yorumlar. Örneğin rakibin kırığı varken altıncı kapıyı da kapatırsan “Okullar tatil!” çıkar. Hızlı oyunda öncelik özel repliklerdedir. Animasyonlar hamleleri veya zarları bekletmez.
 
 Bazı sözler masalarda kullanılan ifadelerden uyarlandı, bazıları bu oyun için yazıldı. Zar adları ve esprilerin kullanıldığı durumlar için [Ekşi Sözlük’teki tavla terimlerinden](https://eksisozluk.com/tavla-terimleri--127244?p=6), [oyuncu örneklerinden](https://eksisozluk.com/entry/47187781), [Uludağ Sözlük’teki tekerlemelerden](https://www.uludagsozluk.com/k/tavla-zarlar%C4%B1-ve-tekerlemeleri/) ve [Ekşi Şeyler’deki zar adlarından](https://eksiseyler.com/tavla-oyunu-sirasinda-gelen-zarlarin-farsca-telaffuzlari) yararlanıldı.
 

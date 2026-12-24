@@ -167,6 +167,7 @@ function applyState(data, reset = false) {
   }
   render(rolling, moving)
   if (line) showBanter(line)
+  if (line?.followUp) showBanter(line.followUp)
   if (pass) {
     const who = g.turn !== g.me ? 'Sen' : g.mode === 'bot' ? 'Atlas' : 'Rakip'
     flash($('#pass'), who, 'Pas', 850)

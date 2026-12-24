@@ -78,6 +78,8 @@ function onFinish(g) {
     if (previous && !previous.dice.length) return null
     return { title: 'Altı kapı', text: 'Okullar tatil!', important: true }
   }
+  // The first hit with double sixes has its own line when the checker moves.
+  if (key(dice) === 66 && hits.length) return null
   if (off && remaining === 15 - off && opponent <= 3)
     return { title: 'Mars kaçtı', text: 'İndir valizleri, uçuş iptal!' }
   if (off === 4) return { title: 'Dört pul', text: 'Pazartesi, salı, çarşamba, perşembe!' }
@@ -119,6 +121,24 @@ function onFinish(g) {
 
 export function banter(prev, g) {
   if (!prev || prev.mode !== g.mode || !['online', 'bot'].includes(g.mode) || prev.won !== null) return null
+  // The last gesture may be committed in the same update as the capture.
+  // Only announce the first capture, even when one gesture hits several blots.
+  if (
+    key(prev.dice) === 66 &&
+    !prev.moves.some((s) => s.hit) &&
+    (g.completedMove ?? g.moves).some((s) => s.hit)
+  ) {
+    return {
+      title: '6–6 · Düşeş',
+      text: 'Düşeş, topla kırıkları gebeş!',
+      important: true,
+      followUp: g.won !== null || g.closed ? stateLine(prev, g) : null,
+    }
+  }
+  return stateLine(prev, g)
+}
+
+function stateLine(prev, g) {
   if (g.won !== null) {
     if (g.reason === 'drop') return { title: 'Vido reddedildi', text: 'Kaçanın anası ağlamaz!' }
     if (g.reason) return null

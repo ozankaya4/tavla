@@ -160,3 +160,41 @@ test('Silent rolls retain situational lines without ever producing empty banners
   assert.equal(banter(last, { ...last, dice: roll(1, 1) }).text, 'Zar mı tutuyorum? Tutmadan nasıl atayım.')
   assert.match(banter({ ...g, opening: true }, { ...g, dice: [6, 5] }).text, /Altıya/)
 })
+
+test('Double sixes keep their roll line and announce the first capture once for both players', () => {
+  const g = position({ 24: 1, 18: -1, 12: -1, 6: 14, 20: -13 }, roll(6, 6))
+  g.mode = 'online'
+  assert.equal(banter(game('online'), g).text, 'Düşeş nerde kaldın gebeş!')
+  const first = preview(g, { type: 'move', from: 24, to: 18, die: 6 })
+  const second = preview(first, { type: 'move', from: 18, to: 12, die: 6 })
+  assert.equal(banter(g, first).text, 'Düşeş, topla kırıkları gebeş!')
+  assert.deepEqual(banter({ ...g, me: 1 }, { ...first, me: 1 }), banter(g, first))
+  assert.equal(banter(first, second), null)
+  assert.equal(banter(first, preview(first, { type: 'undo' }, g)), null)
+  const combined = preview(g, { type: 'move', ...g.options.find((m) => m.from === 24 && m.to === 6) })
+  assert.equal(banter(g, combined).text, 'Düşeş, topla kırıkları gebeş!')
+  const last = preview(combined, { type: 'move', from: 6, to: 0, die: 6, autoConfirm: true })
+  assert.equal(banter(combined, last), null)
+})
+
+test('A double-six hit on the last step is recognized with manual and automatic confirmation', () => {
+  const g = position({ 25: 1, 1: -1, 5: 14, 4: -14 }, roll(6, 6))
+  const path = g.options.find((m) => m.from === 25 && m.to === 1)
+  const ready = preview(g, { type: 'move', ...path })
+  const done = preview(ready, { type: 'finish' })
+  assert.equal(banter(g, ready).text, 'Düşeş, topla kırıkları gebeş!')
+  assert.equal(banter(ready, done), null)
+  assert.equal(done.turn, 1)
+  const auto = preview(g, { type: 'move', ...path, autoConfirm: true })
+  assert.equal(auto.turn, 1)
+  assert.equal(banter(g, auto).text, 'Düşeş, topla kırıkları gebeş!')
+})
+
+test('An automatic winning double-six shortcut keeps both the capture and Mars lines', () => {
+  const g = position({ 24: 1, 6: -1, 4: -14 }, roll(6, 6))
+  const path = g.options.find((m) => m.from === 24 && m.to === 0)
+  const win = preview(g, { type: 'move', ...path, autoConfirm: true })
+  const line = banter(g, win)
+  assert.equal(line.text, 'Düşeş, topla kırıkları gebeş!')
+  assert.equal(line.followUp.title, 'Mars')
+})
